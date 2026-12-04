@@ -1114,7 +1114,7 @@ def make_episodes(
     priref_ep_man = create_manifestation(
         priref_episode, work_title, work_title_art, data_dct, record, manifestation
     )
-    if len(priref_ep_man) == 0:
+    if not priref_ep_man or len(priref_ep_man) == 0:
         LOGGER.warning(
             "Episodic manifestation record creation failed, skipping all further record creations"
         )
@@ -1729,6 +1729,8 @@ def create_manifestation(
     manifestation_xml = adlib.create_record_data(
         CID_API, "manifestations", "", manifestation_values
     )
+
+    print(manifestation_xml)
     try:
         print("Attempting to create CID record")
         man_rec = adlib.post_with_verify(
@@ -1736,7 +1738,7 @@ def create_manifestation(
             manifestation_xml,
             "manifestations",
             "insertrecord",
-            f"Df=MANIFESTATION and grouping.lref='401361' and alternative_number={work_dict["episode_id"]}",
+            f"Df=MANIFESTATION and grouping.lref='401361' and part_of_reference.lref='{work_priref}'",
             3,
             10,
         )
@@ -1801,11 +1803,12 @@ def append_url_data(work_priref: str, man_priref: str, data=None):
         url_trim = data["watch_url"].split("/?autoplay")[0]
     else:
         url_trim = data["watch_url"]
-    payload_mid = f"<URL><![CDATA[{url_trim}]]></URL><URL.description>Amazon viewing URL</URL.description>"
-    payload_head = f"<adlibXML><recordList><record priref='{man_priref}'><URL>"
-    payload_end = "</URL></record></recordList></adlibXML>"
+    payload_mid = f"<URL><URL><![CDATA[{url_trim}]]></URL><URL.description>Amazon viewing URL</URL.description></URL>"
+    payload_head = f"<adlibXML><recordList><record priref='{man_priref}'>"
+    payload_end = "</record></recordList></adlibXML>"
     payload = payload_head + payload_mid + payload_end
 
+    print(payload)
     success = adlib.post_with_verify(
         CID_API,
         payload,
@@ -1824,14 +1827,14 @@ def append_url_data(work_priref: str, man_priref: str, data=None):
         "append_url_data(): Watch URL data updated to Manifestation: %s", man_priref
     )
 
-    payload_head = f"<adlibXML><recordList><record priref='{work_priref}'><URL>"
+    payload_head = f"<adlibXML><recordList><record priref='{work_priref}'>"
     payload = payload_head + payload_mid + payload_end
 
     success = adlib.post_with_verify(
         CID_API,
         payload,
         "works",
-        "updaterecord"
+        "updaterecord",
         f"Df=WORK and priref={work_priref} and URL.description='Amazon viewing URL'",
         3,
         10,

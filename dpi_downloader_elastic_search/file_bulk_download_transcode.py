@@ -731,7 +731,7 @@ def main():
                         )
                         update_table(user_id, f"Downloading {orig_fname}")
                         if blob is False:
-                            download_job_id = bp.download_bp_o/bject(
+                            download_job_id = bp.download_bp_object(
                                 filename, download_fpath, bucket
                             )
                         elif blob is True:

@@ -198,6 +198,7 @@ class Contributor(APIModel):
     id: Optional[str] = Field(default=None, max_length=64)
     name: Optional[str] = Field(default=None, max_length=200)
     dob: Optional[date] = None
+    dod: Optional[date] = None
     from_: Optional[str] = Field(default=None, alias="from", max_length=200)
     gender: Optional[str] = Field(default=None, max_length=20)
     meta: Optional[Dict[str, str]] = None

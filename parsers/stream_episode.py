@@ -92,6 +92,8 @@ class Related(APIModel):
     number: Optional[int] = None
     subject: Optional[List[Subject]] = None
     media: Optional[List[Media]] = None
+    created_date: Optional[datetime] = Field(default=None, alias="createdAt")
+    updated_date: Optional[datetime] = Field(default=None, alias="updatedAt")
 
 
 class Link(APIModel):

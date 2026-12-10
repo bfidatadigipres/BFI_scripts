@@ -91,6 +91,14 @@ class TransmissionInfo:
     end_time: str
 
 
+CW_TEXT = {
+    "sexual-nature": "Sexual Nature",
+    "violent-scenes": "Violent Scenes",
+    "strong-language": "Strong Language",
+    "mature-scenes": "Mature Scenes",
+}
+
+
 NEWS_CHANNELS = ["Al Jazeera", "BBC NEWS HD", "Sky News", "GB News", "QVC"]
 
 CHANNELS = {
@@ -179,14 +187,14 @@ def look_up_series_list(alternative_num):
     Check if series requires annual series creation
     """
     monthly_resets = [
-        "2af14f77-ef15-517c-a463-04dc0a7c81ad", # BBC News
-        "9ea02f50-c5db-528b-8202-5055d62df112", # Business Today
+        "2af14f77-ef15-517c-a463-04dc0a7c81ad",  # BBC News
+        "9ea02f50-c5db-528b-8202-5055d62df112",  # Business Today
         # "62d9be16-0740-5746-a11d-f5695605668a", # This is BBC Two
-        "02ea631f-023d-5d6a-8ebf-f8b156c84a46", # BBC News Now
-        "9d4095db-cbda-55c4-ac1e-cc6ad13c0525", # Verified Live
-        "7d5ccc6d-39f3-575d-b94c-e651234857b9", # World Today
-        "8435ce3f-38d5-5114-b92b-bc4bc4bb2ba1", # Entertainment News of 5
-        "04d7e9ca-0ff4-5fba-a6d7-ab683ae929bd", # BBC News (BBC2)
+        "02ea631f-023d-5d6a-8ebf-f8b156c84a46",  # BBC News Now
+        "9d4095db-cbda-55c4-ac1e-cc6ad13c0525",  # Verified Live
+        "7d5ccc6d-39f3-575d-b94c-e651234857b9",  # World Today
+        "8435ce3f-38d5-5114-b92b-bc4bc4bb2ba1",  # Entertainment News of 5
+        "04d7e9ca-0ff4-5fba-a6d7-ab683ae929bd",  # BBC News (BBC2)
     ]
 
     if alternative_num.strip() in monthly_resets:
@@ -2393,7 +2401,53 @@ def adjust_date_for_midnight(info: TransmissionInfo) -> str:
 
 def post_accessibility_resource(manifestation_priref, sess):
     """Post subtitle data to Manifestation if present"""
-    edit_entries = [{"accessibility_resource": "SUBTITLES"}]
+    # get utb content
+    search = f"priref={manifestation_priref}"
+    fields = ["utb.content", "input.date"]
+    _, manifestation_record = adlib.retrieve_record(
+        CID_API, "manifestations", search, "1", fields=fields
+    )
+
+    utb_content = adlib.retrieve_field_name(manifestation_record[0], "utb.content")[0]
+    input_date = adlib.retrieve_field_name(manifestation_record[0], "input.date")[0]
+    if utb_content is None and input_date is None:
+        print("No utb_content + input date provided")
+
+    edit_entries = []
+    if utb_content is not None:
+        if "repeat" in utb_content:
+            edit_entries.append({"schedule_context": "REPEAT"})
+        if "omnibus" in utb_content:
+            edit_entries.append({"schedule_context": "OMNIBUS"})
+        if "premiere" in utb_content:
+            edit_entries.append({"schedule_context": "PREMIERE"})
+        if "returning" in utb_content:
+            edit_entries.append({"schedule_context": "RETURNING"})
+        if "continued" in utb_content:
+            edit_entries.append({"schedule_context": "CONTINUED"})
+        if "follow on" in utb_content:
+            edit_entries.append({"schedule_context": "FOLLOW"})
+        if "new" in utb_content:
+            edit_entries.append({"schedule_context": "NEW"})
+        if "subtitles" in utb_content:
+            edit_entries.append({"accessibility_resource": "SUBTITLES"})
+        if "sign-language" in utb_content:
+            edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
+        if "audio-description" in utb_content:
+            edit_entries.append({"accessibility_resource": "AUDIO_DES"})
+
+        for token, text in CW_TEXT.items():
+            if token in utb_content:
+                edit_entries.append({"warning.type": "CW"})
+                edit_entries.append({"warning.date": f"{input_date}"})
+                edit_entries.append({"warning.source": "PA Media automated data"})
+                edit_entries.append(
+                    {
+                        "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
+                    }
+                )
+                edit_entries.append({"warning.text": text})
+
     manifestation_xml = adlib.create_record_data(
         CID_API, "manifestations", sess, manifestation_priref, edit_entries
     )

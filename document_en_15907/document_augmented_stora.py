@@ -90,6 +90,13 @@ class TransmissionInfo:
     start_time: str
     end_time: str
 
+CW_TEXT = {
+    "sexual-nature": "Sexual Nature",
+    "violent-scenes": "Violent Scenes",
+    "strong-language": "Strong Language",
+    "mature-scenes": "Mature Scenes",
+}
+
 
 NEWS_CHANNELS = ["Al Jazeera", "BBC NEWS HD", "Sky News", "GB News", "QVC"]
 
@@ -2393,7 +2400,55 @@ def adjust_date_for_midnight(info: TransmissionInfo) -> str:
 
 def post_accessibility_resource(manifestation_priref, sess):
     """Post subtitle data to Manifestation if present"""
-    edit_entries = [{"accessibility_resource": "SUBTITLES"}]
+    # get utb content
+    search = f"priref={manifestation_priref}"
+    fields = ["utb.content", "input.date"] 
+    _, manifestation_record = adlib.retrieve_record(
+            CID_API, "manifestations", search, "1", fields=fields
+        )
+
+    utb_content = adlib.retrieve_field_name(manifestation_record[0], "utb.content")[0]
+    input_date = adlib.retrieve_field_name(manifestation_record[0], "input.date")[0]
+    if utb_content is None and input_date is None:
+        print("No utb_content + input date")
+
+    edit_entries = []
+    if utb_content is not None:
+        if "repeat" in utb_content:
+            edit_entries.append({"schedule_context": "REPEAT"})
+        if "omnibus" in utb_content:
+            edit_entries.append({"schedule_context": "OMNIBUS"})
+        if "premiere" in utb_content:
+            edit_entries.append({"schedule_context": "PREMIERE"})
+        if "returning" in utb_content:
+            edit_entries.append({"schedule_context": "RETURNING"})
+        if "continued" in utb_content:
+            edit_entries.append({"schedule_context": "CONTINUED"})
+        if "follow on" in utb_content:
+            edit_entries.append({"schedule_context": "FOLLOW"})
+        if "new" in utb_content:
+            edit_entries.append({"schedule_context": "NEW"})
+        if "subtitles" in utb_content:
+            edit_entries.append({"accessibility_resource": "SUBTITLES"})
+        if "sign-language" in utb_content:
+            edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
+        if "audio-description" in utb_content:
+            edit_entries.append({"accessibility_resource": "AUDIO_DES"})
+
+        for token, text in CW_TEXT.items():
+            if token in utb_content:
+                edit_entries.append({"warning.type": "CW"})
+                edit_entries.append({"warning.date": f"{input_date}"})
+                edit_entries.append({"warning.source": "PA Media automated data"})
+                edit_entries.append(
+                    {
+                        "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
+                    }
+                )
+                edit_entries.append({"warning.text": text})
+
+
+
     manifestation_xml = adlib.create_record_data(
         CID_API, "manifestations", sess, manifestation_priref, edit_entries
     )
@@ -2432,6 +2487,8 @@ def push_payload(item_id, webvtt_payload, sess, subtitle_date):
     subtitle_source_addition = f"<subtitle.source>{EDITOR_NOTES}</subtitle.source><subtitle.text><![CDATA[{webvtt_payload}]]></subtitle.text><subtitle.date>{subtitle_date}</subtitle.date>"
     pay_end = "</record></recordList></adlibXML>"
     payload = pay_head + subtitle_type_addition + subtitle_source_addition + pay_end
+
+
 
     try:
         post_resp = adlib.post_with_verify(

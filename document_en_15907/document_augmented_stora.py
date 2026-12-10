@@ -2410,7 +2410,7 @@ def post_accessibility_resource(manifestation_priref, sess):
     utb_content = adlib.retrieve_field_name(manifestation_record[0], "utb.content")[0]
     input_date = adlib.retrieve_field_name(manifestation_record[0], "input.date")[0]
     if utb_content is None and input_date is None:
-        print("No utb_content + input date")
+        print("No utb_content + input date provided")
 
     edit_entries = []
     if utb_content is not None:

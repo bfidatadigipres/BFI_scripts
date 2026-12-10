@@ -280,9 +280,7 @@ def main() -> int:
         for r in new_records
         if str(r.get("priref") or "").strip().isdigit()
     }
-    failed_details = {
-        str(r.get("priref") or "").strip(): r for r in new_records
-    }
+    failed_details = {str(r.get("priref") or "").strip(): r for r in new_records}
 
     indexed = 0
     for priref, _ in batch:

@@ -365,27 +365,27 @@ def check_audio(fullpath: str) -> tuple[Optional[str], Optional[str], Optional[s
 
 
 def get_interl(fullpath):
-    '''
+    """
     Retrieves interlacing data and returns in correct FFmpeg format
-    '''
+    """
     mediainfo_cmd = [
-        'mediainfo',
-        '--Language=raw',
-        '--Output=Video;%ScanOrder%',
-        fullpath
+        "mediainfo",
+        "--Language=raw",
+        "--Output=Video;%ScanOrder%",
+        fullpath,
     ]
 
     interl_setting = subprocess.check_output(mediainfo_cmd)
     interl_setting = str(interl_setting)
 
-    if 'TFF' in interl_setting:
-        setfield = 'tff'
-    elif 'BFF' in interl_setting:
-        setfield = 'bff'
-    elif 'PROG' in interl_setting:
-        setfield = 'prog'
+    if "TFF" in interl_setting:
+        setfield = "tff"
+    elif "BFF" in interl_setting:
+        setfield = "bff"
+    elif "PROG" in interl_setting:
+        setfield = "prog"
     else:
-        setfield = ''
+        setfield = ""
 
     return setfield
 

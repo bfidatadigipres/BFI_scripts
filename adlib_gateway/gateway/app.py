@@ -21,9 +21,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from flask import Flask, jsonify, request  # noqa: E402
-
 from config import Config, load_config  # noqa: E402
+from flask import Flask, jsonify, request  # noqa: E402
 from service import GatewayService  # noqa: E402
 
 

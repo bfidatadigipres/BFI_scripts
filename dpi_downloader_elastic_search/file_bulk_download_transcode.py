@@ -384,7 +384,9 @@ def write_checksum_similarity(local_md5, bp_md5, new_fpath, blob):
     else:
         message = f"Checksum DO NOT MATCH: {black_pearl_md5} | {download_local_md5}"
     with open(checksum_path, "w+", encoding="utf-8") as f:
-        f.write(f"Created from download: {download_local_md5} | Retrieved from BP: {black_pearl_md5}\n")
+        f.write(
+            f"Created from download: {download_local_md5} | Retrieved from BP: {black_pearl_md5}\n"
+        )
         f.write(message)
 
 
@@ -589,7 +591,7 @@ def main():
                 LOGGER.info("checksum filepath: %s  |  dpath: %s", new_fpath, dpath)
                 LOGGER.info("dpath: %s", dpath)
                 LOGGER.info("blobbed item?: %s", blob)
-                if '/mnt/qnap_11/hold' in dpath:
+                if "/mnt/qnap_11/hold" in dpath:
                     LOGGER.info("creating checksum file.")
                     LOGGER.info("local md5: %s", local_md5)
                     LOGGER.info("bp_md5: %s", bp_md5)
@@ -804,8 +806,10 @@ def main():
                     if trans == "no_transcode":
                         LOGGER.info("No transcode requested for this asset.")
                         LOGGER.info("option 2")
-                        if '/mnt/qnap_11/hold' in dpath:
-                            LOGGER.info("checksum filepath: %s  |  dpath: %s", new_fpath, dpath)
+                        if "/mnt/qnap_11/hold" in dpath:
+                            LOGGER.info(
+                                "checksum filepath: %s  |  dpath: %s", new_fpath, dpath
+                            )
                             write_checksum_similarity(
                                 local_md5, bp_md5, new_fpath, blob
                             )

@@ -1035,8 +1035,10 @@ def main():
         manifestation_values.extend(man_def)
 
         # content warnings
-        input_date = rec_def[1]['input.date']
-        content_def = create_accessibility_resource(epg_dict["epg_attribute"], input_date)
+        input_date = rec_def[1]["input.date"]
+        content_def = create_accessibility_resource(
+            epg_dict["epg_attribute"], input_date
+        )
         manifestation_values.extend(content_def)
 
         manifestation_priref = create_manifestation(

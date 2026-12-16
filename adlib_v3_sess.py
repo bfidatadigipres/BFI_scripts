@@ -7,9 +7,9 @@ Python interface for Adlib API v3.7.17094.1+
 2024
 """
 
-import os
 import csv
 import json
+import os
 import time
 from datetime import datetime, timedelta
 from time import sleep
@@ -106,38 +106,70 @@ def get(
         if req.status_code != 200:
             raise Exception
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("GET", query.get("database", ""), duration, "", query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "GET", query.get("database", ""), duration, "", query.get("search", "")
+        )
         dct = json.loads(req.text)
         return dct
     except exceptions.HTTPError as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("Failed GET", query.get("database", ""), duration, err, query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"HTTP error: {err}")
         raise Exception from err
     except exceptions.ConnectionError as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("Failed GET", query.get("database", ""), duration, err, query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Connection error: {err}")
         raise Exception from err
     except exceptions.Timeout as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("Failed GET", query.get("database", ""), duration, err, query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Timeout error: {err}")
         raise Exception from err
     except exceptions.RequestException as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("Failed GET", query.get("database", ""), duration, err, query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Request exception: {err}")
         raise Exception from err
     except Exception as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
-        capture_timings("Failed GET", query.get("database", ""), duration, err, query.get("search", ""))
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(err)
         raise Exception from err
 
@@ -239,38 +271,37 @@ def post(
         )
     except exceptions.Timeout as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
+        duration = toc - tic
         capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST timeout: {err}")
         return None
     except exceptions.ConnectionError as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
+        duration = toc - tic
         capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST connection error: {err}")
         return None
     except exceptions.HTTPError as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
+        duration = toc - tic
         capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST HTTP error: {err}")
         return None
     except exceptions.RequestException as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
+        duration = toc - tic
         capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST request exception: {err}")
         return None
     except Exception as err:
         toc = time.perf_counter()
-        duration = (toc - tic)
+        duration = toc - tic
         capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST unexpected error: {err}")
         return None
     toc = time.perf_counter()
-    duration = (toc - tic)
+    duration = toc - tic
     capture_timings("POST", database, duration, "", payload)
-
 
     print("-------------------------------------")
     print(f"adlib_v3.POST(): {response.text}")
@@ -305,7 +336,14 @@ def capture_timings(
     """
     TIMINGS_CSV = os.path.join(os.environ["LOG_PATH"], "stora_post_timings.csv")
 
-    data = [str(datetime.now())[:19], type, database, f"{duration} seconds", error, payload]
+    data = [
+        str(datetime.now())[:19],
+        type,
+        database,
+        f"{duration} seconds",
+        error,
+        payload,
+    ]
 
     with open(TIMINGS_CSV, "a+", newline="") as csv_file:
         data_writer = csv.writer(csv_file)

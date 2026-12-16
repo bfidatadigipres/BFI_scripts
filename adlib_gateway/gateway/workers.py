@@ -22,7 +22,6 @@ from random import uniform
 from typing import Any, Dict, Optional, Tuple
 
 import requests
-
 from config import Config
 
 HEADERS = {"Content-Type": "text/xml"}

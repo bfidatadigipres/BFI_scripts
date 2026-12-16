@@ -7,8 +7,8 @@ import pytest
 
 flask = pytest.importorskip("flask")
 
-from conftest import FakeResponse, FakeUpstreamSession, make_config  # noqa: E402
 from app import create_app  # noqa: E402
+from conftest import FakeResponse, FakeUpstreamSession, make_config  # noqa: E402
 
 API = "http://cid.test/api"
 

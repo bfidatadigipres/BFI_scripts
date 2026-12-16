@@ -4,11 +4,10 @@ faked via the ``fake_gateway`` fixture (no network)."""
 
 import json
 
-import pytest
-from conftest import FakeResponse
-
 import adlib
+import pytest
 from adlib import GatewayError
+from conftest import FakeResponse
 from requests import Session
 
 API = "http://cid.test/api"

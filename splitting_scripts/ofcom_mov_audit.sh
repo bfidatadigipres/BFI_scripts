@@ -182,4 +182,3 @@ echo > "${log}ofcom_mov_audit.txt"
 
 # Log script end
 echo "===== Finished deletion of Ofcom transcode source MOVs: $(date) ==============" >> "${log}ofcom_delete_post_transcode.log"
-

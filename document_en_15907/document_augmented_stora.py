@@ -1033,6 +1033,12 @@ def main():
         manifestation_values = []
         manifestation_values.extend(rec_def)
         manifestation_values.extend(man_def)
+
+        # content warnings
+        input_date = rec_def[1]['input.date']
+        content_def = create_accessibility_resource(epg_dict["epg_attribute"], input_date)
+        manifestation_values.extend(content_def)
+
         manifestation_priref = create_manifestation(
             fullpath,
             work_priref,
@@ -1105,17 +1111,9 @@ def main():
             transmission_info = create_subtitle_date(manifestation_priref, sess)
             subtitle_date = adjust_date_for_midnight(transmission_info)
             success = push_payload(item_data[1], webvtt_payload, sess, subtitle_date)
-            manifesation_payload_success = post_accessibility_resource(
-                manifestation_priref, sess
-            )
             if not success:
                 logger.warning(
                     "Unable to push webvtt_payload to CID Item %s", item_data[1]
-                )
-            if not manifesation_payload_success:
-                logger.warning(
-                    "Unable to push webvtt_payload to CID manifestation %s",
-                    manifestation_priref,
                 )
 
         # Rename JSON with .documented
@@ -2399,17 +2397,8 @@ def adjust_date_for_midnight(info: TransmissionInfo) -> str:
     return date.strftime(DATE_FORMAT)
 
 
-def post_accessibility_resource(manifestation_priref, sess):
+def create_accessibility_resource(utb_content: str, input_date: str):
     """Post subtitle data to Manifestation if present"""
-    # get utb content
-    search = f"priref={manifestation_priref}"
-    fields = ["utb.content", "input.date"]
-    _, manifestation_record = adlib.retrieve_record(
-        CID_API, "manifestations", search, "1", fields=fields
-    )
-
-    utb_content = adlib.retrieve_field_name(manifestation_record[0], "utb.content")[0]
-    input_date = adlib.retrieve_field_name(manifestation_record[0], "input.date")[0]
     if utb_content is None and input_date is None:
         print("No utb_content + input date provided")
 
@@ -2448,30 +2437,7 @@ def post_accessibility_resource(manifestation_priref, sess):
                 )
                 edit_entries.append({"warning.text": text})
 
-    manifestation_xml = adlib.create_record_data(
-        CID_API, "manifestations", sess, manifestation_priref, edit_entries
-    )
-    try:
-        post_resp = adlib.post_with_verify(
-            CID_API,
-            manifestation_xml,
-            "manifestations",
-            "updaterecord",
-            sess,
-            f"Df=MANIFESTATION and priref='{manifestation_priref}' and accessibility_resource='SUBTITLES'",
-            3,
-            10,
-        )
-    except Exception as err:
-        logger.warning(
-            "push_payload()): Unable to write Webvtt to record %s \n%s", item_id, err
-        )
-    if post_resp is False:
-        raise Exception("Recycle of API exception raised.")
-    if post_resp:
-        return True
-    else:
-        return False
+    return edit_entries
 
 
 def push_payload(item_id, webvtt_payload, sess, subtitle_date):

@@ -3,7 +3,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Optional
 
 from requests import Session
@@ -166,6 +166,17 @@ def count_window_hits(
     return hits or 0
 
 
+def working_day_check(dt: datetime) -> bool:
+    """Check for clash with working week"""
+    work_days = {0, 1, 2, 3, 4, 5, 6}
+    start = time(4, 0, 0)
+    end = time(17, 30, 0)
+
+    if dt.weekday() not in work_days:
+        return False
+    current_time = dt.time()
+    return start <= current_time <= end
+
 # --- Checkpoint functions ---
 
 
@@ -252,6 +263,7 @@ DEFAULT_CHECKPOINT_FILE = os.path.join(
 
 
 def main():
+
     parser = argparse.ArgumentParser(
         description="Automated subtitle relocation with checkpoint-based scheduling."
     )
@@ -283,6 +295,12 @@ def main():
     logger.info(
         "========== Transfer subtitle fields script STARTED ==============================================="
     )
+    if not utils.check_control("pause_scripts"):
+        sys.exit("Script run prevented by downtime_control.json(API related). Script exiting.")
+        logger.info("========== Transfer subtitle fields script END ===============================================")
+    if working_day_check(datetime.now()):
+         sys.exit("Exiting: Cannot operate in working hours")
+         logger.info("========== Transfer subtitle fields script END ===============================================")
 
     # Load checkpoint
     checkpoint = load_checkpoint(args.checkpoint_file)
@@ -355,7 +373,15 @@ def main():
         logger.info("========== DRY RUN MODE - No changes will be made ==========")
 
     for i in range(hits):
-        ##current_priref
+        if not utils.check_control("pause_scripts"):
+            sys.exit("Script run prevented by downtime_control.json(API related). Script exiting.")
+            logger.info("========== Transfer subtitle fields script END ===============================================")
+
+        if working_day_check(datetime.now()):
+            sys.exit("Exiting: Cannot operate in working hours")
+            logger.info("========== Transfer subtitle fields script END ===============================================")
+
+
         search = build_window_query(window_start, window_end, current_priref)
 
         clock.sleep(1)

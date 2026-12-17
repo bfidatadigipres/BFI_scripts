@@ -2370,7 +2370,7 @@ def create_subtitle_date(manifestation_priref, session):
 
     if not all([trans_date, end_time, start_time]):
         logger.error(
-            "Incomplete transmission data for priref=%s " "(date=%s, end=%s, start=%s)",
+            "Incomplete transmission data for priref=%s (date=%s, end=%s, start=%s)",
             manifestation_priref,
             trans_date,
             end_time,

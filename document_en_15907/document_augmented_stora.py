@@ -1039,6 +1039,7 @@ def main():
         content_def = create_accessibility_resource(
             epg_dict["epg_attribute"], input_date
         )
+        logger.info("content definitions: %s", content_def)
         manifestation_values.extend(content_def)
 
         manifestation_priref = create_manifestation(

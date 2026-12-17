@@ -91,12 +91,12 @@ class TransmissionInfo:
     end_time: str
 
 
-#CW_TEXT = {
+# CW_TEXT = {
 #    "violent-scenes": "Violent Scenes",
 #    "sexual-nature": "Sexual Nature",
 #    "strong-language": "Strong Language",
 #    "mature-scenes": "Mature Scenes",
-#}
+# }
 
 
 NEWS_CHANNELS = ["Al Jazeera", "BBC NEWS HD", "Sky News", "GB News", "QVC"]
@@ -1035,12 +1035,12 @@ def main():
         manifestation_values.extend(man_def)
 
         # content warnings
-        #input_date = rec_def[1]["input.date"]
-        #content_def = create_accessibility_resource(
+        # input_date = rec_def[1]["input.date"]
+        # content_def = create_accessibility_resource(
         #    epg_dict["epg_attribute"], input_date
-        #)
-        #logger.info("content definitions: %s", content_def)
-        #manifestation_values.extend(content_def)
+        # )
+        # logger.info("content definitions: %s", content_def)
+        # manifestation_values.extend(content_def)
 
         manifestation_priref = create_manifestation(
             fullpath,

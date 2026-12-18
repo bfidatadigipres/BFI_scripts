@@ -1036,11 +1036,9 @@ def main():
 
         # content warnings
         # input_date = rec_def[1]["input.date"]
-        # content_def = create_accessibility_resource(
-        #    epg_dict["epg_attribute"], input_date
-        # )
-        # logger.info("content definitions: %s", content_def)
-        # manifestation_values.extend(content_def)
+        content_def = create_accessibility_resource(epg_dict["epg_attribute"])
+        logger.info("content definitions: %s", content_def)
+        manifestation_values.extend(content_def)
 
         manifestation_priref = create_manifestation(
             fullpath,
@@ -2400,45 +2398,45 @@ def adjust_date_for_midnight(info: TransmissionInfo) -> str:
     return date.strftime(DATE_FORMAT)
 
 
-def create_accessibility_resource(utb_content: str, input_date: str):
+def create_accessibility_resource(utb_content: str):
     """Post subtitle data to Manifestation if present"""
-    if utb_content is None and input_date is None:
-        print("No utb_content + input date provided")
+    if utb_content is None:
+        print("No utb_content provided")
 
     edit_entries = []
     if utb_content is not None:
-        if "repeat" in utb_content:
-            edit_entries.append({"schedule_context": "REPEAT"})
-        if "omnibus" in utb_content:
-            edit_entries.append({"schedule_context": "OMNIBUS"})
-        if "premiere" in utb_content:
-            edit_entries.append({"schedule_context": "PREMIERE"})
-        if "returning" in utb_content:
-            edit_entries.append({"schedule_context": "RETURNING"})
-        if "continued" in utb_content:
-            edit_entries.append({"schedule_context": "CONTINUED"})
-        if "follow on" in utb_content:
-            edit_entries.append({"schedule_context": "FOLLOW"})
-        if "new" in utb_content:
-            edit_entries.append({"schedule_context": "NEW"})
+        # if "repeat" in utb_content:
+        #    edit_entries.append({"schedule_context": "REPEAT"})
+        # if "omnibus" in utb_content:
+        #    edit_entries.append({"schedule_context": "OMNIBUS"})
+        # if "premiere" in utb_content:
+        #    edit_entries.append({"schedule_context": "PREMIERE"})
+        # if "returning" in utb_content:
+        #    edit_entries.append({"schedule_context": "RETURNING"})
+        # if "continued" in utb_content:
+        #    edit_entries.append({"schedule_context": "CONTINUED"})
+        # if "follow on" in utb_content:
+        #    edit_entries.append({"schedule_context": "FOLLOW"})
+        # if "new" in utb_content:
+        #    edit_entries.append({"schedule_context": "NEW"})
         if "subtitles" in utb_content:
             edit_entries.append({"accessibility_resource": "SUBTITLES"})
-        if "sign-language" in utb_content:
-            edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
-        if "audio-description" in utb_content:
-            edit_entries.append({"accessibility_resource": "AUDIO_DES"})
+        # if "sign-language" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
+        # if "audio-description" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "AUDIO_DES"})
 
-        for token, text in CW_TEXT.items():
-            if token in utb_content:
-                edit_entries.append({"warning.type": "CW"})
-                edit_entries.append({"warning.date": f"{input_date}"})
-                edit_entries.append({"warning.source": "PA Media automated data"})
-                edit_entries.append(
-                    {
-                        "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
-                    }
-                )
-                edit_entries.append({"warning.text": text})
+        # for token, text in CW_TEXT.items():
+        #     if token in utb_content:
+        #         edit_entries.append({"warning.type": "CW"})
+        #         edit_entries.append({"warning.date": f"{input_date}"})
+        #         edit_entries.append({"warning.source": "PA Media automated data"})
+        #         edit_entries.append(
+        #             {
+        #                 "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
+        #             }
+        #         )
+        #         edit_entries.append({"warning.text": text})
 
     return edit_entries
 

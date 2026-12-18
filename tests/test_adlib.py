@@ -97,7 +97,7 @@ def test_retrieve_record(mocker):
                                     {
                                         "spans": [
                                             {
-                                                "text": "/mnt/qnap_04/STORA/2025/09/25/five/11-30-00-1253-01-10-00/stream.mpeg2.ts"
+                                                "text": "test path"
                                             }
                                         ]
                                     }

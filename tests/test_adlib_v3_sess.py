@@ -69,13 +69,7 @@ def test_retrieve_record(mocker):
                         "Acquired_filename": [
                             {
                                 "digital.acquired_filename": [
-                                    {
-                                        "spans": [
-                                            {
-                                                "text": "test path"
-                                            }
-                                        ]
-                                    }
+                                    {"spans": [{"text": "test path"}]}
                                 ]
                             }
                         ],

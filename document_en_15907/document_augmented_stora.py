@@ -1035,10 +1035,8 @@ def main():
         manifestation_values.extend(man_def)
 
         # content warnings
-        #input_date = rec_def[1]["input.date"]
-        content_def = create_accessibility_resource(
-            epg_dict["epg_attribute"]
-         )
+        # input_date = rec_def[1]["input.date"]
+        content_def = create_accessibility_resource(epg_dict["epg_attribute"])
         logger.info("content definitions: %s", content_def)
         manifestation_values.extend(content_def)
 
@@ -2407,19 +2405,19 @@ def create_accessibility_resource(utb_content: str):
 
     edit_entries = []
     if utb_content is not None:
-        #if "repeat" in utb_content:
+        # if "repeat" in utb_content:
         #    edit_entries.append({"schedule_context": "REPEAT"})
-        #if "omnibus" in utb_content:
+        # if "omnibus" in utb_content:
         #    edit_entries.append({"schedule_context": "OMNIBUS"})
-        #if "premiere" in utb_content:
+        # if "premiere" in utb_content:
         #    edit_entries.append({"schedule_context": "PREMIERE"})
-        #if "returning" in utb_content:
+        # if "returning" in utb_content:
         #    edit_entries.append({"schedule_context": "RETURNING"})
-        #if "continued" in utb_content:
+        # if "continued" in utb_content:
         #    edit_entries.append({"schedule_context": "CONTINUED"})
-        #if "follow on" in utb_content:
+        # if "follow on" in utb_content:
         #    edit_entries.append({"schedule_context": "FOLLOW"})
-        #if "new" in utb_content:
+        # if "new" in utb_content:
         #    edit_entries.append({"schedule_context": "NEW"})
         if "subtitles" in utb_content:
             edit_entries.append({"accessibility_resource": "SUBTITLES"})

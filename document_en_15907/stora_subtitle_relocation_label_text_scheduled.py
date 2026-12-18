@@ -177,6 +177,7 @@ def working_day_check(dt: datetime) -> bool:
     current_time = dt.time()
     return start <= current_time <= end
 
+
 # --- Checkpoint functions ---
 
 
@@ -296,11 +297,17 @@ def main():
         "========== Transfer subtitle fields script STARTED ==============================================="
     )
     if not utils.check_control("pause_scripts"):
-        sys.exit("Script run prevented by downtime_control.json(API related). Script exiting.")
-        logger.info("========== Transfer subtitle fields script END ===============================================")
+        sys.exit(
+            "Script run prevented by downtime_control.json(API related). Script exiting."
+        )
+        logger.info(
+            "========== Transfer subtitle fields script END ==============================================="
+        )
     if working_day_check(datetime.now()):
-         sys.exit("Exiting: Cannot operate in working hours")
-         logger.info("========== Transfer subtitle fields script END ===============================================")
+        sys.exit("Exiting: Cannot operate in working hours")
+        logger.info(
+            "========== Transfer subtitle fields script END ==============================================="
+        )
 
     # Load checkpoint
     checkpoint = load_checkpoint(args.checkpoint_file)
@@ -374,13 +381,18 @@ def main():
 
     for i in range(hits):
         if not utils.check_control("pause_scripts"):
-            sys.exit("Script run prevented by downtime_control.json(API related). Script exiting.")
-            logger.info("========== Transfer subtitle fields script END ===============================================")
+            sys.exit(
+                "Script run prevented by downtime_control.json(API related). Script exiting."
+            )
+            logger.info(
+                "========== Transfer subtitle fields script END ==============================================="
+            )
 
         if working_day_check(datetime.now()):
             sys.exit("Exiting: Cannot operate in working hours")
-            logger.info("========== Transfer subtitle fields script END ===============================================")
-
+            logger.info(
+                "========== Transfer subtitle fields script END ==============================================="
+            )
 
         search = build_window_query(window_start, window_end, current_priref)
 

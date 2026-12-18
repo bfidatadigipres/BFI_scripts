@@ -34,11 +34,11 @@ import logging
 import os
 import shutil
 import sys
+from dataclasses import dataclass
 from time import sleep
 
 import tenacity
 import yaml
-from dataclasses import dataclass
 from series_retrieve import check_id, retrieve
 
 sys.path.append(os.environ["CODE"])
@@ -79,14 +79,25 @@ YESTERDAY_CLEAN = YESTERDAY.strftime("%Y-%m-%d")
 YEAR_PATH = YESTERDAY_CLEAN[:4]
 # YEAR_PATH = '2025'
 STORAGE_PATH = STORAGE + YEAR_PATH
+# STORAGE_PATH = os.path.join(STORAGE, "2025/11")
 TIME_FORMAT = "%H:%M:%S"
 DATE_FORMAT = "%Y-%m-%d"
+
 
 @dataclass
 class TransmissionInfo:
     date: str
     start_time: str
     end_time: str
+
+
+# CW_TEXT = {
+#    "violent-scenes": "Violent Scenes",
+#    "sexual-nature": "Sexual Nature",
+#    "strong-language": "Strong Language",
+#    "mature-scenes": "Mature Scenes",
+# }
+
 
 NEWS_CHANNELS = ["Al Jazeera", "BBC NEWS HD", "Sky News", "GB News", "QVC"]
 
@@ -175,9 +186,19 @@ def look_up_series_list(alternative_num):
     """
     Check if series requires annual series creation
     """
+    monthly_resets = [
+        "2af14f77-ef15-517c-a463-04dc0a7c81ad",  # BBC News
+        "9ea02f50-c5db-528b-8202-5055d62df112",  # Business Today
+        # "62d9be16-0740-5746-a11d-f5695605668a", # This is BBC Two
+        "02ea631f-023d-5d6a-8ebf-f8b156c84a46",  # BBC News Now
+        "9d4095db-cbda-55c4-ac1e-cc6ad13c0525",  # Verified Live
+        "7d5ccc6d-39f3-575d-b94c-e651234857b9",  # World Today
+        "8435ce3f-38d5-5114-b92b-bc4bc4bb2ba1",  # Entertainment News of 5
+        "04d7e9ca-0ff4-5fba-a6d7-ab683ae929bd",  # BBC News (BBC2)
+    ]
 
-    if alternative_num.strip() == "2af14f77-ef15-517c-a463-04dc0a7c81ad":
-        return "BBC News"
+    if alternative_num.strip() in monthly_resets:
+        return "Large series"
     with open(SERIES_LIST, "r") as file:
         slist = json.load(file)
         if alternative_num in slist:
@@ -202,7 +223,7 @@ def cid_series_query(series_id, sess):
         print(err)
         raise Exception
 
-    print(f"cid_series_query(): {hit_count}\n{series_query_result}")
+    print(f"cid_series_query(): {hit_count}")
     if hit_count is None or hit_count == 0:
         print(
             f"cid_series_query(): Unable to access series data from CID using Series ID: {series_id}"
@@ -233,7 +254,7 @@ def find_repeats(asset_id, sess):
     )
     sleep(0.5)
     hits, result = adlib.retrieve_record(CID_API, "manifestations", search, "1", sess)
-    print(f"*** find_repeats(): {hits}\n{result}")
+    print(f"*** find_repeats(): {hits}")
     if hits is None:
         print(f"CID API could not be reached for Manifestations search: {search}")
         return None
@@ -255,7 +276,6 @@ def find_repeats(asset_id, sess):
     if not full_result:
         return None
     try:
-        print(full_result[0])
         alt_num_type = adlib.retrieve_field_name(
             full_result[0], "alternative_number.type"
         )[0]
@@ -837,7 +857,7 @@ def main():
             continue
         new_work = False
 
-        print(f"\nFullpath for file being handled: {fullpath}")
+        print(f"\n*** Fullpath for file being handled: {fullpath}")
         with open(fullpath, "r", encoding="utf-8") as inf:
             json_data = inf.read()
 
@@ -893,7 +913,7 @@ def main():
         if "asset_id" in epg_dict:
             print(f"Checking if this asset_id already in CID: {epg_dict['asset_id']}")
             work_priref = find_repeats(epg_dict["asset_id"], sess)
-            print(work_priref)
+            print(f"Work Priref: {work_priref}")
         if work_priref is None:
             print(
                 "Cannot retrieve Work parent data. Maybe missing in CID or problems accessing dB via API. Skipping"
@@ -907,35 +927,20 @@ def main():
             new_work = True
         elif len(work_priref) > 4:
             print(
-                f"**** JSON file found to have repeated Asset ID, previous work: {work_priref}"
+                f"* JSON file found to have repeated Asset ID, previous work: {work_priref}"
             )
             if generic is True:
                 print("Generic in title, assuming programme is new content")
                 new_work = True
             else:
                 logger.info(
-                    "** Programme found to be a repeat. Making manifestation/item only and linking to Priref: %s",
+                    "* Programme found to be a repeat. Making manifestation/item only and linking to Priref: %s",
                     work_priref,
                 )
 
         # Check file health with policy verification - skip if broken MPEG file
         acquired_filename = os.path.join(root, "stream.mpeg2.ts")
         print(f"Path for programme stream content: {acquired_filename}")
-        """
-        success, response = utils.get_mediaconch(acquired_filename, MPEG_TS_POLICY)
-        if success is False:
-            # Fix 'BROKEN' to folder name, update failure CSV
-            logger.warning(
-                "File found that has failed MPEG-TS policy:\n%s", acquired_filename
-            )
-            logger.warning("Marking JSON with .PROBLEM")
-            mark_broken_stream(fullpath, acquired_filename)
-            logger.warning("Marking stream.mpeg2.ts.BROKEN and updating CSV")
-            update_broken_ts(acquired_filename, work_priref, response, epg_dict)
-            continue
-        logger.info("MPEG-TS passed MediaConch check: %s", success)
-        print(response)
-        """
 
         # Make news channels new works for all live programming
         if channel in NEWS_CHANNELS:
@@ -953,7 +958,7 @@ def main():
                 # Check if series already in CID and/or series_cache, if not generate series_cache json
                 series_chck = look_up_series_list(epg_dict["series_id"])
                 month = ""
-                if series_chck == "BBC News":
+                if series_chck == "Large series":
                     bbc_split = True
                     month = root.split("/")[-4]
                     series_id = f"{YEAR_PATH}_{month}_{epg_dict['series_id']}"
@@ -1028,6 +1033,13 @@ def main():
         manifestation_values = []
         manifestation_values.extend(rec_def)
         manifestation_values.extend(man_def)
+
+        # content warnings
+        # input_date = rec_def[1]["input.date"]
+        content_def = create_accessibility_resource(epg_dict["epg_attribute"])
+        logger.info("content definitions: %s", content_def)
+        manifestation_values.extend(content_def)
+
         manifestation_priref = create_manifestation(
             fullpath,
             work_priref,
@@ -1086,12 +1098,12 @@ def main():
             )
             if new_work:
                 print(
-                    f"*** Manual clean up needed for Work {work_priref} and Manifestation {manifestation_priref}"
+                    f"* Manual clean up needed for Work {work_priref} and Manifestation {manifestation_priref}"
                 )
                 continue
             else:
                 print(
-                    f"*** Manual clean up needed for Manifestation {manifestation_priref}"
+                    f"* Manual clean up needed for Manifestation {manifestation_priref}"
                 )
                 continue
 
@@ -1100,11 +1112,10 @@ def main():
             transmission_info = create_subtitle_date(manifestation_priref, sess)
             subtitle_date = adjust_date_for_midnight(transmission_info)
             success = push_payload(item_data[1], webvtt_payload, sess, subtitle_date)
-            manifesation_payload_success = post_accessibility_resource(manifestation_priref, sess)
             if not success:
-                logger.warning("Unable to push webvtt_payload to CID Item %s", item_data[1])
-            if not manifesation_payload_success:
-                logger.warning("Unable to push webvtt_payload to CID manifestation %s", manifestation_priref)
+                logger.warning(
+                    "Unable to push webvtt_payload to CID Item %s", item_data[1]
+                )
 
         # Rename JSON with .documented
         documented = f"{fullpath}.documented"
@@ -1155,8 +1166,7 @@ def main():
                     old_webvtt,
                     new_vtt,
                     err,
-                 )
-
+                )
 
     logger.info(
         "========== STORA documentation script END ===================================================\n"
@@ -1399,7 +1409,6 @@ def create_series(
 
     if work_rec is False:
         raise Exception("Recycle of API exception raised.")
-    print(f"create_series(): {work_rec}")
     try:
         series_work_id = adlib.retrieve_field_name(work_rec, "priref")[0]
         object_number = adlib.retrieve_field_name(work_rec, "object_number")[0]
@@ -2093,7 +2102,6 @@ def create_cid_item_record(
         print("Title article is not present")
 
     item_values_xml = adlib.create_record_data(CID_API, "items", sess, "", item_values)
-    print(item_values_xml)
     if item_values_xml is None:
         return None
 
@@ -2112,7 +2120,6 @@ def create_cid_item_record(
             3,
             10,
         )
-        print(f"create_cid_item_record(): {item_rec}")
     except Exception as err:
         logger.warning(
             "%s\tPROBLEM: Unable to create Item record for <%s> marking Work and Manifestation records for deletion",
@@ -2138,7 +2145,6 @@ def create_cid_item_record(
                 3,
                 10,
             )
-            print(f"create_cid_item_record(): {item_rec}")
         except Exception as err:
             logger.warning(
                 "%s\tPROBLEM: Unable to create Item record for <%s> marking Work and Manifestation records for deletion",
@@ -2352,16 +2358,18 @@ def create_subtitle_date(manifestation_priref, session):
         "transmission_end_time",
         "transmission_start_time",
     ]
-    query = f'priref={manifestation_priref}'
+    query = f"priref={manifestation_priref}"
 
-    _, records = adlib.retrieve_record(CID_API, "manifestations", query, "1", session, fields=fields)
+    _, records = adlib.retrieve_record(
+        CID_API, "manifestations", query, "1", session, fields=fields
+    )
     trans_date = adlib.retrieve_field_name(records[0], "transmission_date")[0]
-    end_time = adlib.retrieve_field_name(records[0],"transmission_end_time")[0]
+    end_time = adlib.retrieve_field_name(records[0], "transmission_end_time")[0]
     start_time = adlib.retrieve_field_name(records[0], "transmission_start_time")[0]
 
     if not all([trans_date, end_time, start_time]):
         logger.error(
-            "Incomplete transmission data for priref=%s " "(date=%s, end=%s, start=%s)",
+            "Incomplete transmission data for priref=%s (date=%s, end=%s, start=%s)",
             manifestation_priref,
             trans_date,
             end_time,
@@ -2369,9 +2377,7 @@ def create_subtitle_date(manifestation_priref, session):
         )
         return None
 
-    return TransmissionInfo(
-            date=trans_date, start_time=start_time, end_time=end_time
-        )
+    return TransmissionInfo(date=trans_date, start_time=start_time, end_time=end_time)
 
 
 def adjust_date_for_midnight(info: TransmissionInfo) -> str:
@@ -2392,31 +2398,47 @@ def adjust_date_for_midnight(info: TransmissionInfo) -> str:
     return date.strftime(DATE_FORMAT)
 
 
-def post_accessibility_resource(manifestation_priref, sess):
+def create_accessibility_resource(utb_content: str):
     """Post subtitle data to Manifestation if present"""
-    edit_entries = [{"accessibility_resource": "SUBTITLES"}]
-    manifestation_xml = adlib.create_record_data(CID_API, "manifestations", sess, manifestation_priref, edit_entries)
-    try:
-        post_resp = adlib.post_with_verify(
-            CID_API,
-            manifestation_xml,
-            "manifestations",
-            "updaterecord",
-            sess,
-            f"Df=MANIFESTATION and priref='{manifestation_priref}' and accessibility_resource='SUBTITLES'",
-            3,
-            10,
-        )
-    except Exception as err:
-        logger.warning(
-            "push_payload()): Unable to write Webvtt to record %s \n%s", item_id, err
-        )
-    if post_resp is False:
-        raise Exception("Recycle of API exception raised.")
-    if post_resp:
-        return True
-    else:
-        return False
+    if utb_content is None:
+        print("No utb_content provided")
+
+    edit_entries = []
+    if utb_content is not None:
+        # if "repeat" in utb_content:
+        #    edit_entries.append({"schedule_context": "REPEAT"})
+        # if "omnibus" in utb_content:
+        #    edit_entries.append({"schedule_context": "OMNIBUS"})
+        # if "premiere" in utb_content:
+        #    edit_entries.append({"schedule_context": "PREMIERE"})
+        # if "returning" in utb_content:
+        #    edit_entries.append({"schedule_context": "RETURNING"})
+        # if "continued" in utb_content:
+        #    edit_entries.append({"schedule_context": "CONTINUED"})
+        # if "follow on" in utb_content:
+        #    edit_entries.append({"schedule_context": "FOLLOW"})
+        # if "new" in utb_content:
+        #    edit_entries.append({"schedule_context": "NEW"})
+        if "subtitles" in utb_content:
+            edit_entries.append({"accessibility_resource": "SUBTITLES"})
+        # if "sign-language" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
+        # if "audio-description" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "AUDIO_DES"})
+
+        # for token, text in CW_TEXT.items():
+        #     if token in utb_content:
+        #         edit_entries.append({"warning.type": "CW"})
+        #         edit_entries.append({"warning.date": f"{input_date}"})
+        #         edit_entries.append({"warning.source": "PA Media automated data"})
+        #         edit_entries.append(
+        #             {
+        #                 "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
+        #             }
+        #         )
+        #         edit_entries.append({"warning.text": text})
+
+    return edit_entries
 
 
 def push_payload(item_id, webvtt_payload, sess, subtitle_date):
@@ -2424,7 +2446,7 @@ def push_payload(item_id, webvtt_payload, sess, subtitle_date):
     Push webvtt payload separately to Item record
     creation, to manage escape character injects
     """
-    SUBTITLE_TYPE= "WEBVTT_C"
+    SUBTITLE_TYPE = "WEBVTT_C"
     EDITOR_NOTES = "Extracted from MPEG-TS created by STORA recording"
     pay_head = f'<adlibXML><recordList><record priref="{item_id}">'
     subtitle_type_addition = f"<subtitle.type>{SUBTITLE_TYPE}</subtitle.type>"

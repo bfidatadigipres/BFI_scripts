@@ -60,13 +60,14 @@ import sys
 from datetime import datetime
 from typing import Final, Optional
 
-from elasticsearch import Elasticsearch
 from elasticsearch.exceptions import (
     ConflictError,
     NotFoundError,
     RequestError,
     TransportError,
 )
+
+from elasticsearch import Elasticsearch
 
 # Local packages
 sys.path.append(os.environ["CODE"])
@@ -86,6 +87,7 @@ CONTROL_JSON: Final = os.environ["CONTROL_JSON"]
 CODEPTH: Final = os.environ["CODE"]
 ES_SEARCH: Final = os.environ["ES_SEARCH_PATH"]
 FMT: Final = "%Y-%m-%d %H:%M:%s"
+DPI_PATH = os.environ["DATA11_TRANSCODING"]
 
 # CONNECT TO ES
 ES: Final = Elasticsearch([ES_SEARCH])
@@ -358,13 +360,43 @@ def check_download_exists(
     return new_fpath, skip_download
 
 
+def write_checksum_similarity(local_md5, bp_md5, new_fpath, blob):
+    """
+    Function to handle checksum comparisons for QNAP-11 DMS team
+    """
+    download_local_md5 = local_md5 or utils.create_md5_65536(new_fpath)
+    black_pearl_md5 = bp_md5
+    checksum_path = f"{new_fpath}_md5.txt"
+
+    if blob:
+        # get the md5 from cid
+        fname = os.path.basename(new_fpath)
+        search = f"imagen.media.original_filename='{fname}'"
+        record = adlib.retrieve_record(CID_API, "media", search, "0")[1]
+        if record:
+            black_pearl_md5 = adlib.retrieve_field_name(record[0], "checksum.value")[0]
+        else:
+            LOGGER.warning("No checksum.value found for CID record: %s", fname)
+            black_pearl_md5 = None
+
+    if download_local_md5 == black_pearl_md5:
+        message = f"Checksum MATCH: {black_pearl_md5} | {download_local_md5}"
+    else:
+        message = f"Checksum DO NOT MATCH: {black_pearl_md5} | {download_local_md5}"
+    with open(checksum_path, "w+", encoding="utf-8") as f:
+        f.write(
+            f"Created from download: {download_local_md5} | Retrieved from BP: {black_pearl_md5}\n"
+        )
+        f.write(message)
+
+
 def main():
     """
     Retrieve 'Requested' rows from database.db as list of
     tuples and process one at a time.
     """
     if not utils.check_control("pause_scripts") or not utils.check_control(
-        "black_pearl"
+        "black_pearl_get"
     ):
         sys.exit("Script run prevented by downtime_control.json. Script exiting.")
     data = retrieve_requested()
@@ -380,7 +412,7 @@ def main():
     )
     for row in data:
         if not utils.check_control("pause_scripts") or not utils.check_control(
-            "black_pearl"
+            "black_pearl_get"
         ):
             LOGGER.info(
                 "Script run prevented by downtime_control.json. Script exiting."
@@ -529,6 +561,10 @@ def main():
                     continue
 
                 # MD5 Verification - skip for blobbed items
+                if blob:
+                    local_md5 = utils.create_md5_65536(new_fpath)
+                    bp_md5 = ""
+                    LOGGER.info("Blob download MD5: %s", local_md5)
                 if not blob:
                     local_md5, bp_md5 = make_check_md5(new_fpath, fname, bucket)
                     LOGGER.info(
@@ -551,7 +587,15 @@ def main():
 
             # Delete source download from DPI if not failed transcode/already found in path
             if trans == "no_transcode":
-                LOGGER.info("No transcode requested for this asset.")
+                LOGGER.info("No transcode requested for this asset. option 1")
+                LOGGER.info("checksum filepath: %s  |  dpath: %s", new_fpath, dpath)
+                LOGGER.info("dpath: %s", dpath)
+                LOGGER.info("blobbed item?: %s", blob)
+                if "/mnt/qnap_11/hold" in dpath:
+                    LOGGER.info("creating checksum file.")
+                    LOGGER.info("local md5: %s", local_md5)
+                    LOGGER.info("bp_md5: %s", bp_md5)
+                    write_checksum_similarity(local_md5, bp_md5, new_fpath, blob)
             elif not skip_download or not failed_trans:
                 LOGGER.info("Deleting downloaded asset: %s", new_fpath)
                 os.remove(new_fpath)
@@ -653,6 +697,18 @@ def main():
                         )
                         update_table(user_id, "Filename not accessible")
                         continue
+                    if "amazon" in bucket:
+                        LOGGER.warning(
+                            "Filename is a Netflix item and will not be downloaded"
+                        )
+                        update_table(user_id, "Filename not accessible")
+                        continue
+                    if "disney" in bucket:
+                        LOGGER.warning(
+                            "Filename is a Netflix item and will not be downloaded"
+                        )
+                        update_table(user_id, "Filename not accessible")
+                        continue
                     LOGGER.info(
                         "Download file request matched to CID file %s media record %s",
                         orig_fname,
@@ -749,6 +805,14 @@ def main():
                     # Delete source download from DPI if not failed transcode/already found in path
                     if trans == "no_transcode":
                         LOGGER.info("No transcode requested for this asset.")
+                        LOGGER.info("option 2")
+                        if "/mnt/qnap_11/hold" in dpath:
+                            LOGGER.info(
+                                "checksum filepath: %s  |  dpath: %s", new_fpath, dpath
+                            )
+                            write_checksum_similarity(
+                                local_md5, bp_md5, new_fpath, blob
+                            )
                     elif not skip_download or not failed_trans:
                         LOGGER.info("Deleting downloaded asset: %s", new_fpath)
                         os.remove(new_fpath)
@@ -927,7 +991,7 @@ Digital Preservation team"""
         LOGGER.info("Email notification sent to %s", email)
     else:
         LOGGER.warning("Email notification failed in sending: %s", email)
-        LOGGER.warning(f"Error: %s", error)
+        LOGGER.warning("Error: %s", error)
 
 
 def send_email_update_bulk(

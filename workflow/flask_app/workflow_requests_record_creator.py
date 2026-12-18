@@ -10,15 +10,19 @@ Dependencies:
 3. workflow_requests.py - remodelling from ../workflow.py
 4. ../records.py
 
+Requested the CID API pause script removed by CollectionSystems
+to allow the app to run throughout bulk of downtime.
+
 2026
 """
 
+import itertools
+import logging
+import os
+
 # Public imports
 import sqlite3
-import os
 import sys
-import logging
-import itertools
 from datetime import datetime
 from typing import Final, Optional
 
@@ -170,8 +174,13 @@ def get_prirefs(pointer: str) -> Optional[list[str]]:
 
     if result["adlibJSON"]["recordList"]["record"] == []:
         return None
-    prirefs = result["adlibJSON"]["recordList"]["record"][0]["hitlist"]
-    LOGGER.info("Prirefs retrieved: %s", prirefs)
+
+    try:
+        prirefs = result["adlibJSON"]["recordList"]["record"][0]["hitlist"]
+        LOGGER.info("Prirefs retrieved: %s", prirefs)
+    except Exception as err:
+        print(err)
+        return None
 
     item_list = []
     for priref in prirefs:
@@ -206,9 +215,6 @@ def main():
     """
     Process all items found returned from Flask app
     """
-    if not utils.check_control("pause_scripts"):
-        sys.exit("Script run prevented by downtime_control.json. Script exiting.")
-
     requested_jobs = retrieve_requested()
     print(requested_jobs)
     if len(requested_jobs) == 0:
@@ -265,9 +271,10 @@ def main():
         job_metadata["client.details"] = job[15].strip()
         job_metadata["client.category"] = job[4].strip()
         job_metadata["request_type"] = job[8].strip()
-        job_metadata["description"] = (
-            f"{job[10].strip()} / {str(datetime.today())[:19]}"
-        )
+        job_metadata["description"] = job[10].strip()
+        # job_metadata["description"] = (
+        #    f"{job[10].strip()} / {str(datetime.today())[:19]}"
+        # )
         job_metadata["completion.date"] = job[11].strip()
         job_metadata["final_destination"] = job[12].strip()
         job_metadata["request.details"] = job[13].strip()

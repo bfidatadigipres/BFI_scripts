@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, date
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import (
@@ -27,6 +27,7 @@ from pydantic import (
 
 MAX_JSON_SIZE = 5 * 1024 * 1024  # 5 MB
 HTTPS_URL_RE = re.compile(r"^https://[^\s]+$")
+
 
 class UnexpectedFieldError(ValueError):
     """Raised if a JSON contains unanticipated fields."""
@@ -145,6 +146,8 @@ class Related(APIModel):
     number: Optional[int] = None
     subject: Optional[List[Subject]] = None
     media: Optional[List[Media]] = None
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
 
     @field_validator("number", mode="before")
     @classmethod
@@ -195,6 +198,8 @@ class VodProvider(APIModel):
 class Contributor(APIModel):
     id: Optional[str] = Field(default=None, max_length=64)
     name: Optional[str] = Field(default=None, max_length=200)
+    suffix: Optional[str] = Field(default=None, max_length=50)
+    prefix: Optional[str] = Field(default=None, max_length=50)
     dob: Optional[date] = None
     dod: Optional[date] = None
     from_: Optional[str] = Field(default=None, alias="from", max_length=200)
@@ -204,6 +209,8 @@ class Contributor(APIModel):
     subject: Optional[List[Subject]] = None
     character: Optional[List[Character]] = None
     role: Optional[List[str]] = Field(default=None, max_length=50)
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
 
     @field_validator("dob", "dod", mode="before")
     @classmethod
@@ -232,7 +239,9 @@ class Contributor(APIModel):
             if isinstance(meta, dict):
                 for k, v in meta.items():
                     if isinstance(v, str) and len(v) > 5000:
-                        raise ValueError(f"meta value for '{k}' exceeds max length of 5000")
+                        raise ValueError(
+                            f"meta value for '{k}' exceeds max length of 5000"
+                        )
         return values
 
 
@@ -268,6 +277,8 @@ class Asset(APIModel):
     link: Optional[List[Link]] = None
     deeplink: Optional[List[Deeplink]] = None
     vod: Optional[Dict[str, VodProvider]] = None
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
 
     @field_validator("number", "total", "runtime", "productionYear", mode="before")
     @classmethod
@@ -292,7 +303,9 @@ class Asset(APIModel):
             if isinstance(meta, dict):
                 for k, v in meta.items():
                     if isinstance(v, str) and len(v) > 5000:
-                        raise ValueError(f"meta value for '{k}' exceeds max length of 5000")
+                        raise ValueError(
+                            f"meta value for '{k}' exceeds max length of 5000"
+                        )
         return values
 
 
@@ -309,6 +322,8 @@ class Item(APIModel):
     meta: Optional[Dict[str, str]] = None
 
     asset: Optional[Asset] = None
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
 
     @field_validator("duration", mode="before")
     @classmethod
@@ -316,8 +331,8 @@ class Item(APIModel):
         if v is None:
             return v
         n = _try_int(v)
-        if n is not None and (n < 0 or n > 500):
-            raise ValueError("duration must be between 0 and 500")
+        if n is not None and (n < 0 or n > 1000):
+            raise ValueError("duration must be between 0 and 1000")
         return v
 
     @model_validator(mode="before")
@@ -328,7 +343,9 @@ class Item(APIModel):
             if isinstance(meta, dict):
                 for k, v in meta.items():
                     if isinstance(v, str) and len(v) > 5000:
-                        raise ValueError(f"meta value for '{k}' exceeds max length of 5000")
+                        raise ValueError(
+                            f"meta value for '{k}' exceeds max length of 5000"
+                        )
         return values
 
 

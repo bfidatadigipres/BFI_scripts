@@ -7,7 +7,7 @@ to one utility module
 
 import json
 import os
-from typing import Optional, Union, List, Dict, Any
+from typing import Any, Dict, List, Optional, Union
 
 from ds3 import ds3, ds3Helpers
 
@@ -261,21 +261,6 @@ def put_directory(directory_pth: str, bucket: str) -> Optional[list[str]]:
     for job_id in put_job_ids:
         job_list.append(job_id)
     return job_list
-
-
-def put_notification(job_id: str) -> str:
-    """
-    Ensure job notification is sent to Isilon/ BP NAS
-    """
-    job_completed_registration = (
-        CLIENT.put_job_completed_notification_registration_spectra_s3(
-            ds3.PutJobCompletedNotificationRegistrationSpectraS3Request(
-                notification_end_point=JSON_END, format="JSON", job_id=job_id
-            )
-        )
-    )
-
-    return job_completed_registration.result["NotificationEndPoint"]
 
 
 def download_bp_object(fname: str, outpath: str, bucket: str) -> str:

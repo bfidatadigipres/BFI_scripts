@@ -1,19 +1,20 @@
+import json
 import os
 import sys
+from pathlib import Path
+
 import pytest
 import requests
-import json
-from pathlib import Path
 
 sys.path.append(os.environ["CODE"])
-import adlib_v3 as adlib
-
-
-import adlib_v3_sess as adlib_sess
-import pytest
-import requests
 import json
 from pathlib import Path
+
+import pytest
+import requests
+
+import adlib_v3 as adlib
+import adlib_v3_sess as adlib_sess
 
 CASES = json.loads((Path(__file__).parent / "data" / "test_data.json").read_text())
 
@@ -68,13 +69,7 @@ def test_retrieve_record(mocker):
                         "Acquired_filename": [
                             {
                                 "digital.acquired_filename": [
-                                    {
-                                        "spans": [
-                                            {
-                                                "text": "/mnt/qnap_04/STORA/2025/09/25/five/11-30-00-1253-01-10-00/stream.mpeg2.ts"
-                                            }
-                                        ]
-                                    }
+                                    {"spans": [{"text": "test path"}]}
                                 ]
                             }
                         ],

@@ -7,16 +7,20 @@ Python interface for Adlib API v3.7.17094.1+
 2024
 """
 
-from datetime import datetime, timedelta
+import csv
 import json
+import os
+import time
+from datetime import datetime, timedelta
 from time import sleep
-from typing import Any, Optional, List, Dict, Tuple, Union
-from tenacity import retry, stop_after_attempt
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import xmltodict
 from requests import Session, exceptions, request
+from tenacity import retry, stop_after_attempt
 
 HEADERS = {"Content-Type": "text/xml"}
-TIMEOUT = 100
+TIMEOUT = 200
 
 
 def check(api: str) -> dict[str, Any]:
@@ -36,7 +40,14 @@ def create_session() -> Session:
     return session
 
 
-def retrieve_record(api: str, database: str, search: str, limit: Union[int, str], session: Optional[Session] = None, fields: Optional[list[str]] = None) -> tuple[Optional[int], Union[list[dict[str, Any]], dict[str, Any], None]]:
+def retrieve_record(
+    api: str,
+    database: str,
+    search: str,
+    limit: Union[int, str],
+    session: Optional[Session] = None,
+    fields: Optional[list[str]] = None,
+) -> tuple[Optional[int], Union[list[dict[str, Any]], dict[str, Any], None]]:
     """
     Retrieve data from CID using new API
     """
@@ -81,42 +92,95 @@ def retrieve_record(api: str, database: str, search: str, limit: Union[int, str]
 
 
 @retry(stop=stop_after_attempt(10))
-def get(api: str, query: dict[str, str], session: Optional[Session] = None) -> dict[str, Any]:
+def get(
+    api: str, query: dict[str, str], session: Optional[Session] = None
+) -> dict[str, Any]:
     """
     Send a GET request
     """
     if not session:
         session = create_session()
+    tic = time.perf_counter()
     try:
         req = session.get(api, headers=HEADERS, params=query, timeout=TIMEOUT)
         if req.status_code != 200:
             raise Exception
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "GET", query.get("database", ""), duration, "", query.get("search", "")
+        )
         dct = json.loads(req.text)
         return dct
     except exceptions.HTTPError as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"HTTP error: {err}")
         raise Exception from err
     except exceptions.ConnectionError as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Connection error: {err}")
         raise Exception from err
     except exceptions.Timeout as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Timeout error: {err}")
         raise Exception from err
     except exceptions.RequestException as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(f"Request exception: {err}")
         raise Exception from err
     except Exception as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings(
+            "Failed GET",
+            query.get("database", ""),
+            duration,
+            err,
+            query.get("search", ""),
+        )
         print(err)
         raise Exception from err
 
 
-def _time_window_last_15min(type: str) -> str:
+def _time_window_last_mins(type: str) -> str:
     """
     Return a search string for records created in the last 15 minutes.
     Type determines search against 'creation' or 'modification'
     """
     now = datetime.now()
-    window_start = now - timedelta(minutes=15)
+    window_start = now - timedelta(minutes=1)
     return f"{type} > '{window_start.strftime('%Y-%m-%d %H:%M:%S')}'"
 
 
@@ -139,38 +203,53 @@ def post_with_verify(
     """
     if not session:
         session = create_session()
+    err = ""
 
     for attempt in range(1, max_retries + 1):
         result = post(api, payload, database, method, session)
         if result and "{'@attributes': {'priref':" in str(result):
             return result
 
-        print(f"post_with_verify(): POST attempt {attempt} returned no priref, "
-              f"waiting {retry_delay}s then checking via GET...")
+        print(
+            f"post_with_verify(): POST attempt {attempt} returned no priref, "
+            f"waiting {retry_delay}s then checking via GET..."
+        )
         sleep(retry_delay)
 
-        if method == 'updaterecord':
-            search = f"{_time_window_last_15min('modification')} and {search_value}"
+        if method == "updaterecord":
+            search = f"{_time_window_last_mins('modification')} and {search_value}"
         else:
-            search = f"{_time_window_last_15min('creation')} and {search_value}"
+            search = f"{_time_window_last_mins('creation')} and {search_value}"
         try:
             hits, record = retrieve_record(api, database, search, 1, session)
             if hits and hits > 0:
-                print(f"post_with_verify(): Record found on GET after POST failure "
-                      f"(attempt {attempt}) — returning existing record")
+                print(
+                    f"post_with_verify(): Record found on GET after POST failure "
+                    f"(attempt {attempt}) — returning existing record"
+                )
                 return record[0]
         except Exception as err:
             print(f"post_with_verify(): GET verification failed: {err}")
 
-        print(f"post_with_verify(): Record not found on GET, retrying POST "
-              f"(attempt {attempt}/{max_retries})")
+        print(
+            f"post_with_verify(): Record not found on GET, retrying POST "
+            f"(attempt {attempt}/{max_retries})"
+        )
 
-    print(f"post_with_verify(): All {max_retries} attempts exhausted for "
-          f"{database}/{search_value}")
+    print(
+        f"post_with_verify(): All {max_retries} attempts exhausted for "
+        f"{database}/{search_value}"
+    )
     return None
 
 
-def post(api: str, payload: str, database: str, method: str, session: Optional[Session] = None) -> Union[dict[str, Any], bool, None]:
+def post(
+    api: str,
+    payload: str,
+    database: str,
+    method: str,
+    session: Optional[Session] = None,
+) -> Union[dict[str, Any], bool, None]:
     """
     Send a POST request
     """
@@ -185,25 +264,44 @@ def post(api: str, payload: str, database: str, method: str, session: Optional[S
     if not session:
         session = create_session()
 
+    tic = time.perf_counter()
     try:
         response = session.post(
             api, headers=HEADERS, params=params, data=payload, timeout=TIMEOUT
         )
     except exceptions.Timeout as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST timeout: {err}")
         return None
     except exceptions.ConnectionError as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST connection error: {err}")
         return None
     except exceptions.HTTPError as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST HTTP error: {err}")
         return None
     except exceptions.RequestException as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST request exception: {err}")
         return None
     except Exception as err:
+        toc = time.perf_counter()
+        duration = toc - tic
+        capture_timings("Failed POST", database, duration, err, payload)
         print(f"POST unexpected error: {err}")
         return None
+    toc = time.perf_counter()
+    duration = toc - tic
+    capture_timings("POST", database, duration, "", payload)
 
     print("-------------------------------------")
     print(f"adlib_v3.POST(): {response.text}")
@@ -227,6 +325,30 @@ def post(api: str, payload: str, database: str, method: str, session: Optional[S
         return None
 
     return None
+
+
+def capture_timings(
+    type: str, database: str, duration: int, error: str, payload: str
+) -> None:
+    """
+    Keep a tab of POSTs durations and problems
+    TEMPORARY FEATURE TO BE DEPRECATED
+    """
+    TIMINGS_CSV = os.path.join(os.environ["LOG_PATH"], "stora_post_timings.csv")
+
+    data = [
+        str(datetime.now())[:19],
+        type,
+        database,
+        f"{duration} seconds",
+        error,
+        payload,
+    ]
+
+    with open(TIMINGS_CSV, "a+", newline="") as csv_file:
+        data_writer = csv.writer(csv_file)
+        print(f"Adding to CSV timings logs:\n{data}")
+        data_writer.writerow(data)
 
 
 def retrieve_field_name(record: dict[str, Any], fieldname: str) -> list[Any]:
@@ -264,7 +386,9 @@ def retrieve_facet_list(record: dict[str, Any], fname: str) -> list[str]:
     return facets
 
 
-def group_check(record: dict[str, Any], fname: str) -> Union[list[str], list[dict[str, Any]], None]:
+def group_check(
+    record: dict[str, Any], fname: str
+) -> Union[list[str], list[dict[str, Any]], None]:
     """
     Get group that contains field key
     """
@@ -315,7 +439,9 @@ def group_check(record: dict[str, Any], fname: str) -> Union[list[str], list[dic
         return None
 
 
-def get_grouped_items(api: str, database: str, session: Optional[Session] = None) -> Union[dict[str, list[str]], tuple[None, None]]:
+def get_grouped_items(
+    api: str, database: str, session: Optional[Session] = None
+) -> Union[dict[str, list[str]], tuple[None, None]]:
     """
     Check dB for groupings and ensure
     these are added to XML configuration
@@ -344,7 +470,13 @@ def get_grouped_items(api: str, database: str, session: Optional[Session] = None
     return grouped
 
 
-def create_record_data(api: str, database: str, sess: Session, priref: Union[str, int], data: Optional[list[dict[str, str]]] = None) -> str:
+def create_record_data(
+    api: str,
+    database: str,
+    sess: Session,
+    priref: Union[str, int],
+    data: Optional[list[dict[str, str]]] = None,
+) -> str:
     if data is None:
         data = []
     if not isinstance(data, list):
@@ -432,7 +564,11 @@ def escape_xml(s: str) -> str:
     )
 
 
-def create_grouped_data(priref: Optional[str], grouping: str, field_pairs: list[Union[list[dict[str, str]], dict[str, str]]]) -> Optional[str]:
+def create_grouped_data(
+    priref: Optional[str],
+    grouping: str,
+    field_pairs: list[Union[list[dict[str, str]], dict[str, str]]],
+) -> Optional[str]:
     """
     Handle repeated groups of fields pairs, suppied as list of dcts per group
     along with grouping known in advance and priref for append
@@ -464,7 +600,9 @@ def create_grouped_data(priref: Optional[str], grouping: str, field_pairs: list[
         return payload_mid
 
 
-def add_quality_comments(api: str, priref: str, comments: str, session: Optional[Session] = None) -> bool:
+def add_quality_comments(
+    api: str, priref: str, comments: str, session: Optional[Session] = None
+) -> bool:
     """
     Receive comments string
     convert to XML quality comments

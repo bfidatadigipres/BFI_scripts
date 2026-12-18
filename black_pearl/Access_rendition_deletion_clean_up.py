@@ -15,13 +15,13 @@ file in case.
 2026
 """
 
+import csv
 import logging
 import os
 import sys
-import csv
-from time import sleep
 from datetime import datetime
-from typing import Final, Dict, List, Any
+from time import sleep
+from typing import Any, Dict, Final, List
 
 # Local imports
 import bp_utils as bp
@@ -104,7 +104,7 @@ def main() -> None:
     )
     for row in yield_csv_rows(CSV_PTH):
         print(row)
-        if not utils.check_control("black_pearl"):
+        if not utils.check_control("black_pearl_put"):
             sys.exit("Black Pearl facing code cannot run at this time.")
 
         # LOGGER.info("Row entry: %s", row[1])

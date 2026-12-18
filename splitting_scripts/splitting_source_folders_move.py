@@ -16,6 +16,7 @@ Iterates through each of list paths:
 import os
 import shutil
 import sys
+import glob
 from typing import Final
 
 # Private imports
@@ -26,9 +27,28 @@ import utils
 PATHS: Final = [
     os.path.join(os.environ["QNAP_08"], "processing/source/"),
     os.path.join(os.environ["QNAP_08"], "memnon_processing/source/"),
-    os.path.join(os.environ["QNAP_10"], "processing/source/"),
+    #os.path.join(os.environ["QNAP_10"], "processing/source/"),
     os.path.join(os.environ["QNAP_VID"], "processing/source/"),
 ]
+
+
+def check_for_dupes(fname, fpath):
+    """
+    Function to prevent duplicate files being
+    moved into the source number folders for
+    processing - evidenced dupes Dec '26
+    """
+    criteria = os.path.join(fpath, "*/", fname)
+    found = glob.glob(criteria, recursive=True)
+    if len(found) > 1:
+        os.path.makedir(os.path.join(fpath, "duplicates/"), exist_ok=True)
+        try:
+            shutil.move(os.path.join(fpath, fname), os.path.join(fpath, "duplicates/", fname))
+        except shutil.Error as err:
+            print(f"Shutil move error: {err}")
+            print(f"File {fname} is a duplicate - with version already in 'duplicates/' path")
+        return 'Duplicate'
+    return 'Unique'
 
 
 def look_for_matches(fname, pth):
@@ -57,7 +77,7 @@ def find_repeating_characters(file_list):
     trimmed = []
     for file in file_list:
         trim_file = file.split(".")[0][:-2]
-        trimmed.append(time_file)
+        trimmed.append(trim_file)
 
     groups = {}
     for uniq in set(trimmed):
@@ -94,6 +114,10 @@ def main():
         files_to_move = []
         for file in os.listdir(pth):
             if os.path.isfile(os.path.join(pth, file)):
+                dupe = check_for_dupes(file, pth)
+                if dupe == "Duplicate":
+                    print(f"Duplicate found: Skipping file {file}")
+                    continue
                 if file.endswith((".mkv", ".MKV")) and not file.startswith("partial"):
                     print("Extra .mkv located: {}".format(pth + file))
                     files_to_move.append(file)

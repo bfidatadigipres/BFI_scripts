@@ -26,7 +26,6 @@ import utils
 PATHS: Final = [
     os.path.join(os.environ["QNAP_08"], "processing/source/"),
     os.path.join(os.environ["QNAP_08"], "memnon_processing/source/"),
-    os.path.join(os.environ["QNAP_10"], "processing/source/"),
     os.path.join(os.environ["QNAP_VID"], "processing/source/"),
 ]
 
@@ -57,7 +56,7 @@ def find_repeating_characters(file_list):
     trimmed = []
     for file in file_list:
         trim_file = file.split(".")[0][:-2]
-        trimmed.append(time_file)
+        trimmed.append(trim_file)
 
     groups = {}
     for uniq in set(trimmed):
@@ -87,7 +86,7 @@ def main():
     for pth in PATHS:
         print("PATH BEING USED: {}".format(pth))
         if not utils.check_storage(pth):
-            LOGGER.info(
+            print(
                 "Skipping path %s - prevented by Storage Control document.", pth
             )
             continue
@@ -109,8 +108,11 @@ def main():
                 continue
             print(f"Matched reel found, moving to {move_path}")
             old_path = os.path.join(pth, file)
-            shutil.move(old_path, move_path)
-            already_moved.append(enum)
+            try:
+                shutil.move(old_path, move_path)
+                already_moved.append(enum)
+            except shutil.Error as err:
+                print(err)
         # Clean up files_to_move list
         for num in already_moved:
             files_to_move.pop(num)

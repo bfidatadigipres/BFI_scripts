@@ -45,10 +45,9 @@ LOGGER.addHandler(HDLR)
 LOGGER.setLevel(logging.INFO)
 
 FOLDERS: Final = {
-    f"{os.environ['QNAP_08']}/processing/segmented/": f"{os.environ['AUTOINGEST_QNAP08']}ingest/proxy/video/adjust/",
-    f"{os.environ['QNAP_08']}/memnon_processing/segmented/": f"{os.environ['AUTOINGEST_QNAP08']}ingest/proxy/video/adjust/",
-    f"{os.environ['QNAP_10']}/processing/segmented/": f"{os.environ['AUTOINGEST_QNAP10']}ingest/proxy/video/adjust/",
-    f"{os.environ['QNAP_VID']}/processing/segmented/": f"{os.environ['AUTOINGEST_QNAP01']}ingest/proxy/video/adjust/",
+    f"{os.environ['QNAP_08']}/processing/segmented/": f"{os.environ['AUTOINGEST_QNAP08']}ingest/autodetect/",
+    f"{os.environ['QNAP_08']}/memnon_processing/segmented/": f"{os.environ['AUTOINGEST_QNAP08']}ingest/autodetect/",
+    f"{os.environ['QNAP_VID']}/processing/segmented/": f"{os.environ['AUTOINGEST_QNAP01']}ingest/autodetect/",
 }
 
 
@@ -382,41 +381,22 @@ def main():
                 continue
 
             # Test aspects
-            target_aspect = None
             if height == "608":
-                target_aspect = None
-                target_height = os.path.join("608")
-                target_path = os.path.join(FOLDERS[fol], target_height)
-                target = os.path.join(target_path, fn)
-                print(f"Moving {f}\t to {target}")
-
-                try:
-                    shutil.move(f, target)
-                    LOGGER.info("%s\tSuccessfully moved to target: %s\t", f, target)
-                except Exception:
-                    LOGGER.warning("%s\tCould not move to target: %s\t", f, target)
-                    raise
-
+                LOGGER.info(f"Target aspect ratio is 608")
             elif all(a > 1.42 for a in aspects):
-                target_aspect = os.path.join("16x9", ext)
+                LOGGER.info("Target aspect ratio is 16x9")
             elif all(a < 1.4 for a in aspects):
-                target_aspect = os.path.join("4x3", ext)
-            else:
-                print(f"{f}\tCould not resolve aspects: {aspects}\t")
-                LOGGER.warning("%s\tCould not resolve aspects: %s\t", f, aspects)
-                continue
+                LOGGER.info("Target aspect ratio is 4x3")
 
-            if target_aspect:
-                target_path = os.path.join(FOLDERS[fol], target_aspect)
-                target = os.path.join(target_path, fn)
-                print(f"Moving {f}\t to {target}")
-
-                try:
-                    shutil.move(f, target)
-                    LOGGER.info("%s\tSuccessfully moved to target: %s\t", f, target)
-                except Exception:
-                    LOGGER.warning("%s\tCould not move to target: %s\t", f, target)
-                    raise
+            # Move all to autodetect
+            target = os.path.join(FOLDERS[fol], fn)
+            print(f"Moving {f}\t to {target}")
+            try:
+                shutil.move(f, target)
+                LOGGER.info("%s\tSuccessfully moved to target: %s\t", f, target)
+            except Exception:
+                LOGGER.warning("%s\tCould not move to target: %s\t", f, target)
+                raise
             if len(os.listdir(folder_path)) == 0:
                 LOGGER.info("Deleting empty folder path: %s", folder_path)
                 os.rmdir(folder_path)

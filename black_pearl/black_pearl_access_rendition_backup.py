@@ -38,7 +38,7 @@ import utils
 # Global vars
 LOG_PATH = os.environ["LOG_PATH"]
 CONTROL_JSON = os.environ["CONTROL_JSON"]
-STORAGE = os.environ["TRANSCODING"]
+STORAGE = os.environ["BP_TRANSCODING"]
 INGEST_POINT = os.path.join(STORAGE, "mp4_proxy_backup_ingest_bfi/")
 MOD_MAX = 15
 UPLOAD_MAX = 1099511627776
@@ -164,7 +164,7 @@ def main():
         file_list: list[str] = []
         replace_list: list[str] = []
         for folder in folder_list:
-            if not utils.check_control("black_pearl") or not utils.check_control(
+            if not utils.check_control("black_pearl_put") or not utils.check_control(
                 "pause_scripts"
             ):
                 sys.exit(
@@ -257,7 +257,7 @@ def main():
             for rep_item in replace_list:
                 file_list.append(rep_item)
             while file_list:
-                if not utils.check_control("black_pearl"):
+                if not utils.check_control("black_pearl_put"):
                     sys.exit(
                         "Script run prevented by downtime_control.json. Script exiting."
                     )

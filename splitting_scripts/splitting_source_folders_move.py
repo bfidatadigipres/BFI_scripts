@@ -16,6 +16,7 @@ Iterates through each of list paths:
 import os
 import shutil
 import sys
+import glob
 from typing import Final
 
 # Private imports
@@ -26,9 +27,28 @@ import utils
 PATHS: Final = [
     os.path.join(os.environ["QNAP_08"], "processing/source/"),
     os.path.join(os.environ["QNAP_08"], "memnon_processing/source/"),
-    os.path.join(os.environ["QNAP_10"], "processing/source/"),
+    #os.path.join(os.environ["QNAP_10"], "processing/source/"),
     os.path.join(os.environ["QNAP_VID"], "processing/source/"),
 ]
+
+
+def check_for_dupes(fname, fpath):
+    """
+    Function to prevent duplicate files being
+    moved into the source number folders for
+    processing - evidenced dupes Dec '26
+    """
+    criteria = os.path.join(fpath, "*/", fname)
+    found = glob.glob(criteria, recursive=True)
+    if len(found) > 1:
+        os.path.makedir(os.path.join(fpath, "duplicates/"), exist_ok=True)
+        try:
+            shutil.move(os.path.join(fpath, fname), os.path.join(fpath, "duplicates/", fname))
+        except shutil.Error as err:
+            print(f"Shutil move error: {err}")
+            print(f"File {fname} is a duplicate - with version already in 'duplicates/' path")
+        return 'Duplicate'
+    return 'Unique'
 
 
 def look_for_matches(fname, pth):
@@ -36,7 +56,7 @@ def look_for_matches(fname, pth):
     Look for matching file reels in
     source folders, and return source/<num>
     """
-    match = fname[:7]
+    match = fname.split(".")[0][:-2]
     for root, dirs, _ in os.walk(pth):
         for dir in dirs:
             files = [x for x in os.listdir(os.path.join(root, dir))]
@@ -56,7 +76,8 @@ def find_repeating_characters(file_list):
     """
     trimmed = []
     for file in file_list:
-        trimmed.append(file[:7])
+        trim_file = file.split(".")[0][:-2]
+        trimmed.append(trim_file)
 
     groups = {}
     for uniq in set(trimmed):
@@ -86,13 +107,17 @@ def main():
     for pth in PATHS:
         print("PATH BEING USED: {}".format(pth))
         if not utils.check_storage(pth):
-            LOGGER.info(
+            print(
                 "Skipping path %s - prevented by Storage Control document.", pth
             )
             continue
         files_to_move = []
         for file in os.listdir(pth):
             if os.path.isfile(os.path.join(pth, file)):
+                dupe = check_for_dupes(file, pth)
+                if dupe == "Duplicate":
+                    print(f"Duplicate found: Skipping file {file}")
+                    continue
                 if file.endswith((".mkv", ".MKV")) and not file.startswith("partial"):
                     print("Extra .mkv located: {}".format(pth + file))
                     files_to_move.append(file)
@@ -108,8 +133,11 @@ def main():
                 continue
             print(f"Matched reel found, moving to {move_path}")
             old_path = os.path.join(pth, file)
-            shutil.move(old_path, move_path)
-            already_moved.append(enum)
+            try:
+                shutil.move(old_path, move_path)
+                already_moved.append(enum)
+            except shutil.Error as err:
+                print(err)
         # Clean up files_to_move list
         for num in already_moved:
             files_to_move.pop(num)

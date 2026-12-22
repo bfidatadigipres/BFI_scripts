@@ -15,16 +15,18 @@ Script to be launched from watch folder entry.
 2026
 """
 
+import glob
+
 # Public packages
 import logging
 import os
 import re
-import glob
 import subprocess
 import sys
 import time
 from datetime import datetime
 from typing import Final, Optional, Union
+
 import pytz
 
 # Local packages
@@ -35,7 +37,7 @@ import utils
 MP4_POLICY: Final = os.environ["MP4_POLICY"]
 LOG_PATH: Final = os.environ["LOG_PATH"]
 LOG_FILE: Final = os.path.join(LOG_PATH, "mp4_viewing_copy_access.log")
-STORAGE_PATH: Final = os.path.join(os.environ.get("QNAP_11"), "bbc_access/")
+STORAGE_PATH: Final = os.path.join(os.environ.get("QNAP_11_BBC"), "bbc_access/")
 
 # Setup logging
 LOGGER = logging.getLogger("mp4_viewing_copy_access")
@@ -177,6 +179,7 @@ def main():
                     shell=False,
                     check=True,
                     universal_newlines=True,
+                    errors="replace",
                     stderr=subprocess.PIPE,
                 ).stderr
             except subprocess.CalledProcessError as e:
@@ -566,7 +569,7 @@ def create_transcode(
 
     crop_sd_608 = [
         "-vf",
-        "yadif,crop=672:572:24:32,scale=734:576:flags=lanczos,pad=768:576:-1:-1,drawtext=fontfile='/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf':fontsize=35:text='BFI Research Viewings':fontcolor=white:alpha=0.6:x=(w-text_w)/2:y=50",
+        "yadif,crop=672:572:24:32,scale=734:576:flags=lanczos,pad=768:576:-1:-1,drawtext=fontfile='/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf':fontsize=35:text='BFI Research Viewings':fontcolor=white:alpha=0.6:x=\(w-text_w\)/2:y=50",
     ]
 
     no_stretch_4x3 = [

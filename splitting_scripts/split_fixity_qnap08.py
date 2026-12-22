@@ -323,8 +323,7 @@ def main():
                     logger.info(
                         "%s\tPart 01of* in group found %s. Checking if part also ingested...",
                         filepath,
-                        firstpart_check,
-                        check_filename,
+                        firstpart_check
                     )
 
                 check_result = check_media_record(check_filename)
@@ -520,9 +519,10 @@ def main():
 
             if len(c.items) == 1:
                 make_segment = False
+                print(f"Making segment: {make_segment}")
             elif len(c.items) >= 2:
                 make_segment = True
-            print(f"Making segment: {make_segment}")
+                print(f"Making segment: {make_segment}")
 
             # Create carrier-level output directory
             print("Creating the Carrier directory: {carrier_directory}")

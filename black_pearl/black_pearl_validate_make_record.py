@@ -81,31 +81,25 @@ logger.addHandler(HDLR)
 logger.setLevel(logging.INFO)
 
 LOG_PATHS = {
-    os.environ["QNAP_05"]: os.environ["L_QNAP05"],
-    os.environ["QNAP_VID"]: os.environ["L_QNAP01"],
-    os.environ["QNAP_08"]: os.environ["L_QNAP08"],
-    os.environ["QNAP_10"]: os.environ["L_QNAP10"],
-    os.environ["QNAP_H22"]: os.environ["L_QNAP02"],
-    os.environ["GRACK_H22"]: os.environ["L_GRACK02"],
-    os.environ["QNAP_06"]: os.environ["L_QNAP06"],
-    os.environ["QNAP_IMAGEN"]: os.environ["L_QNAP04"],
-    os.environ["QNAP_FILM"]: os.environ["L_QNAP03"],
-    os.environ["QNAP_07"]: os.environ["L_QNAP07"],
-    os.environ["QNAP_09"]: os.environ["L_QNAP09"],
-    os.environ["QNAP_11"]: os.environ["L_QNAP11"],
-    os.environ["QNAP_TEMP"]: os.environ["L_QNAP_TEMP"],
-    os.environ["EDITSHARE"]: os.environ["L_EDITSHARE"],
-    os.environ["BP_VIDEO"]: os.environ["L_BP_VIDEO"],
-    os.environ["BP_AUDIO"]: os.environ["L_BP_AUDIO"],
-    os.environ["BP_SC"]: os.environ["L_BP_SC"],
-    os.environ["BP_DIGITAL"]: os.environ["L_BP_DIGITAL"],
-    os.environ["BP_FILM1"]: os.environ["L_BP_FILM1"],
-    os.environ["BP_FILM2"]: os.environ["L_BP_FILM2"],
-    os.environ["BP_FILM3"]: os.environ["L_BP_FILM3"],
-    os.environ["BP_FILM4"]: os.environ["L_BP_FILM4"],
-    os.environ["BP_FILM5"]: os.environ["L_BP_FILM5"],
-    os.environ["BP_FILM6"]: os.environ["L_BP_FILM6"],
+    # os.environ["QNAP_05"]: os.environ["L_QNAP05"],
+    # os.environ["QNAP_11"]: os.environ["L_QNAP11"],
+    # os.environ["QNAP_TEMP"]: os.environ["L_QNAP_TEMP"],
+    # os.environ["EDITSHARE"]: os.environ["L_EDITSHARE"],
+    # os.environ["BP_VIDEO"]: os.environ["L_BP_VIDEO"],
+    # os.environ["BP_AUDIO"]: os.environ["L_BP_AUDIO"],
+    # os.environ["BP_SC"]: os.environ["L_BP_SC"],
+    # os.environ["BP_DIGITAL"]: os.environ["L_BP_DIGITAL"],
+    # os.environ["BP_FILM1"]: os.environ["L_BP_FILM1"],
+    # os.environ["BP_FILM2"]: os.environ["L_BP_FILM2"],
+    # os.environ["BP_FILM3"]: os.environ["L_BP_FILM3"],
+    # os.environ["BP_FILM4"]: os.environ["L_BP_FILM4"],
+    # os.environ["BP_FILM5"]: os.environ["L_BP_FILM5"],
+    # os.environ["BP_FILM6"]: os.environ["L_BP_FILM6"],
 }
+
+OLD_HOSTS = [
+    os.environ["QNAP_08"],
+]
 
 
 def retrieve_json_data(foldername: str) -> str:
@@ -204,7 +198,7 @@ def main():
     not starting with 'ingest_'. When found, check in json path for
     matching folder names to json filename
     """
-    if not utils.check_control("black_pearl") or not utils.check_control(
+    if not utils.check_control("black_pearl_get") or not utils.check_control(
         "pause_scripts"
     ):
         sys.exit("Script run prevented by downtime_control.json. Script exiting.")
@@ -215,6 +209,7 @@ def main():
     hosts = ingest_data["Host_size"]
     sess = adlib.create_session()
     autoingest_list = []
+    """ DEPRECATED
     for host in hosts:
         # Paths to avoid processing
         if "/mnt/qnap_04" in str(host):
@@ -227,6 +222,12 @@ def main():
                 autoingest_list.append(os.path.join(pth, BPINGEST_NETFLIX))
                 autoingest_list.append(os.path.join(pth, BPINGEST_AMAZON))
                 autoingest_list.append(os.path.join(pth, BPINGEST_DISNEY))
+    """
+    for old_host in OLD_HOSTS:
+        # Build autoingest list for decommissioned autoingest paths
+        autoingest_list.append(
+            os.path.join(old_host, "autoingest_old/black_pearl_ingest")
+        )
 
     print(autoingest_list)
     for autoingest in autoingest_list:
@@ -257,7 +258,7 @@ def main():
             continue
 
         for folder in folders:
-            if not utils.check_control("black_pearl"):
+            if not utils.check_control("black_pearl_get"):
                 logger.info(
                     "Script run prevented by downtime_control.json. Script exiting."
                 )
@@ -829,7 +830,7 @@ def create_media_record(
         item_rec = adlib.post(
             CID_API, record_data_xml, "media", "insertrecord", session
         )
-        logger.info("Item record: %s", item_rec)
+        print("Item record: %s", item_rec)
         if item_rec:
             try:
                 media_priref = adlib.retrieve_field_name(item_rec, "priref")[0]

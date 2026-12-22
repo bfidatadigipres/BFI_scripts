@@ -9,10 +9,12 @@ Notes
 """
 
 from __future__ import annotations
-from datetime import datetime, date
-from typing import Any, Dict, List, Optional, Tuple
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
 import json
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional, Tuple
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class UnexpectedFieldError(ValueError):
@@ -90,6 +92,8 @@ class Related(APIModel):
     number: Optional[int] = None
     subject: Optional[List[Subject]] = None
     media: Optional[List[Media]] = None
+    created_date: Optional[datetime] = Field(default=None, alias="createdAt")
+    updated_date: Optional[datetime] = Field(default=None, alias="updatedAt")
 
 
 class Link(APIModel):

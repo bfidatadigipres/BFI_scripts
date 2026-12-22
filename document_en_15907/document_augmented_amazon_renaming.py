@@ -221,7 +221,7 @@ def main():
                 new_filename = f"{ob_num.replace('-', '_')}_01of01.{ext}"
                 new_fpath = os.path.join(fpath, new_filename)
                 digital_note = f"{mov_file} - Renamed to: {new_filename}"
-
+                qcomm = "HDR version"
                 success: bool = create_digital_original_filenames(
                     priref, folder.strip(), digital_note
                 )
@@ -232,9 +232,19 @@ def main():
                     )
                     break
                 LOGGER.info(
-                    "CID item record <%s> filenames appended to digital.acquired_filenamed field",
+                    "CID item record <%s> filenames appended to digital.acquired_filename field",
                     priref,
                 )
+                LOGGER.info(
+                    'Appending quality comments "%s" to CID item record: %s',
+                    qcomm,
+                    priref,
+                )
+                if not adlib.add_quality_comments(CID_API, priref, qcomm):
+                    LOGGER.warning(
+                        "Quality Comment 'HDR version' failed to CID item record: %s",
+                        priref,
+                    )
                 LOGGER.info("Renaming file %s to %s", mov_file, new_filename)
                 os.rename(os.path.join(fpath, mov_file), new_fpath)
                 if os.path.exists(new_fpath):
@@ -281,7 +291,15 @@ def main():
                 continue
 
             # Make new item record
-            new_record = adlib.post(CID_API, item_xml, "items", "insertrecord")
+            new_record = adlib.post_with_verify(
+                CID_API,
+                item_xml,
+                "items",
+                "insertrecord",
+                f"Df=ITEM and related_object.reference.lref={priref}",
+                3,
+                10,
+            )
             if new_record is None:
                 LOGGER.warning(
                     "Creation of new CID item record failed with XML: \n%s", item_xml
@@ -400,7 +418,7 @@ def make_item_record_dict(
     elif "Audio Description" in arg:
         item.append({"file_type.lref": "114307"})
         item.append({"language.lref": "74129"})
-        item.append({"language.type": "AUDDES"})
+
     if "acquisition.date" in str(record):
         item.append(
             {
@@ -469,7 +487,15 @@ def create_digital_original_filenames(
     LOGGER.info(payload)
 
     try:
-        result = adlib.post(CID_API, payload, "items", "updaterecord")
+        result = adlib.post_with_verify(
+            CID_API,
+            payload,
+            "items",
+            "updaterecord",
+            f"Df=ITEM and digital.acquired_filename={digital_note}",
+            3,
+            10,
+        )
         print(f"Item appended successful! {priref}\n{result}")
         print(f"Item appended successful! {priref}")
         LOGGER.info(

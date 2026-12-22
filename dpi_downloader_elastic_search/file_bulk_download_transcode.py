@@ -58,15 +58,16 @@ import logging
 import os
 import sys
 from datetime import datetime
-from typing import Any, Final, Optional, Union
+from typing import Final, Optional
 
-from elasticsearch import Elasticsearch
 from elasticsearch.exceptions import (
     ConflictError,
     NotFoundError,
     RequestError,
     TransportError,
 )
+
+from elasticsearch import Elasticsearch
 
 # Local packages
 sys.path.append(os.environ["CODE"])
@@ -85,9 +86,8 @@ LOG_PATH: Final = os.environ["LOG_PATH"]
 CONTROL_JSON: Final = os.environ["CONTROL_JSON"]
 CODEPTH: Final = os.environ["CODE"]
 ES_SEARCH: Final = os.environ["ES_SEARCH_PATH"]
-EMAIL_SENDER: Final = os.environ["EMAIL_SEND"]
-EMAIL_PSWD: Final = os.environ["EMAIL_PASS"]
 FMT: Final = "%Y-%m-%d %H:%M:%s"
+DPI_PATH = os.environ["DATA11_TRANSCODING"]
 
 # CONNECT TO ES
 ES: Final = Elasticsearch([ES_SEARCH])
@@ -360,13 +360,43 @@ def check_download_exists(
     return new_fpath, skip_download
 
 
+def write_checksum_similarity(local_md5, bp_md5, new_fpath, blob):
+    """
+    Function to handle checksum comparisons for QNAP-11 DMS team
+    """
+    download_local_md5 = local_md5 or utils.create_md5_65536(new_fpath)
+    black_pearl_md5 = bp_md5
+    checksum_path = f"{new_fpath}_md5.txt"
+
+    if blob:
+        # get the md5 from cid
+        fname = os.path.basename(new_fpath)
+        search = f"imagen.media.original_filename='{fname}'"
+        record = adlib.retrieve_record(CID_API, "media", search, "0")[1]
+        if record:
+            black_pearl_md5 = adlib.retrieve_field_name(record[0], "checksum.value")[0]
+        else:
+            LOGGER.warning("No checksum.value found for CID record: %s", fname)
+            black_pearl_md5 = None
+
+    if download_local_md5 == black_pearl_md5:
+        message = f"Checksum MATCH: {black_pearl_md5} | {download_local_md5}"
+    else:
+        message = f"Checksum DO NOT MATCH: {black_pearl_md5} | {download_local_md5}"
+    with open(checksum_path, "w+", encoding="utf-8") as f:
+        f.write(
+            f"Created from download: {download_local_md5} | Retrieved from BP: {black_pearl_md5}\n"
+        )
+        f.write(message)
+
+
 def main():
     """
     Retrieve 'Requested' rows from database.db as list of
     tuples and process one at a time.
     """
     if not utils.check_control("pause_scripts") or not utils.check_control(
-        "black_pearl"
+        "black_pearl_get"
     ):
         sys.exit("Script run prevented by downtime_control.json. Script exiting.")
     data = retrieve_requested()
@@ -382,7 +412,7 @@ def main():
     )
     for row in data:
         if not utils.check_control("pause_scripts") or not utils.check_control(
-            "black_pearl"
+            "black_pearl_get"
         ):
             LOGGER.info(
                 "Script run prevented by downtime_control.json. Script exiting."
@@ -436,7 +466,9 @@ def main():
         # Single download
         if dtype == "single":
             # Try to locate CID media record for file
+            blob = False
             media_priref, orig_fname, bucket = get_media_original_filename(fname)
+            LOGGER.info("Bucket: %s", bucket)
             if not media_priref:
                 LOGGER.warning(
                     "Filename is not recognised, no matching CID Media record"
@@ -456,6 +488,8 @@ def main():
                 orig_fname,
                 media_priref,
             )
+            if "blobbing" in str(bucket):
+                blob = True
 
             # Check if download already exists
             new_fpath, skip_download = check_download_exists(
@@ -478,15 +512,27 @@ def main():
             if not skip_download:
                 # Download from BP
                 LOGGER.info("Beginning download of file %s to download path", fname)
-                update_table(user_id, "Downloading")
-                try:
-                    download_job_id = bp.download_bp_object(
-                        fname, download_fpath, bucket
-                    )
-                except Exception as err:
-                    print(err)
-                    update_table(user_id, "Download error")
-                    continue
+                if not blob:
+                    update_table(user_id, "Downloading")
+                    try:
+                        download_job_id = bp.download_bp_object(
+                            fname, download_fpath, bucket
+                        )
+                    except Exception as err:
+                        print(err)
+                        update_table(user_id, "Download error")
+                        continue
+                elif blob is True:
+                    LOGGER.info("File is blobbed. Changing retrieval method")
+                    try:
+                        download_job_id = bp.download_blobbed_object(
+                            fname, download_fpath, bucket
+                        )
+                    except Exception as error:
+                        print(error)
+                        update_table(user_id, "Blob download error")
+                        continue
+
                 if not download_job_id:
                     LOGGER.warning(
                         "Download of file %s failed. Resetting download status and script exiting.",
@@ -507,23 +553,33 @@ def main():
                     os.rename(umid_fpath, new_fpath)
 
                 # Apply CHMOD to download
-                os.chmod(new_fpath, 0o777)
-
-                # MD5 Verification
-                local_md5, bp_md5 = make_check_md5(new_fpath, fname, bucket)
-                LOGGER.info(
-                    "MD5 checksum validation check:\n\t%s - Downloaded file MD5\n\t%s - Black Pearl retrieved MD5",
-                    local_md5,
-                    bp_md5,
-                )
-                if local_md5 == bp_md5:
-                    LOGGER.info(
-                        "MD5 checksums match. Updating Download status to Download database"
-                    )
+                if os.path.exists(new_fpath):
+                    os.chmod(new_fpath, 0o777)
                 else:
-                    LOGGER.warning(
-                        "MD5 checksums DO NOT match. Updating Download status to Download database"
+                    LOGGER.warning("Download file not found in destination!")
+                    update_table(user_id, "File failed to download")
+                    continue
+
+                # MD5 Verification - skip for blobbed items
+                if blob:
+                    local_md5 = utils.create_md5_65536(new_fpath)
+                    bp_md5 = ""
+                    LOGGER.info("Blob download MD5: %s", local_md5)
+                if not blob:
+                    local_md5, bp_md5 = make_check_md5(new_fpath, fname, bucket)
+                    LOGGER.info(
+                        "MD5 checksum validation check:\n\t%s - Downloaded file MD5\n\t%s - Black Pearl retrieved MD5",
+                        local_md5,
+                        bp_md5,
                     )
+                    if local_md5 == bp_md5:
+                        LOGGER.info(
+                            "MD5 checksums match. Updating Download status to Download database"
+                        )
+                    else:
+                        LOGGER.warning(
+                            "MD5 checksums DO NOT match. Updating Download status to Download database"
+                        )
                 update_table(user_id, "Download complete")
 
             # Transcode
@@ -531,7 +587,15 @@ def main():
 
             # Delete source download from DPI if not failed transcode/already found in path
             if trans == "no_transcode":
-                LOGGER.info("No transcode requested for this asset.")
+                LOGGER.info("No transcode requested for this asset. option 1")
+                LOGGER.info("checksum filepath: %s  |  dpath: %s", new_fpath, dpath)
+                LOGGER.info("dpath: %s", dpath)
+                LOGGER.info("blobbed item?: %s", blob)
+                if "/mnt/qnap_11/hold" in dpath:
+                    LOGGER.info("creating checksum file.")
+                    LOGGER.info("local md5: %s", local_md5)
+                    LOGGER.info("bp_md5: %s", bp_md5)
+                    write_checksum_similarity(local_md5, bp_md5, new_fpath, blob)
             elif not skip_download or not failed_trans:
                 LOGGER.info("Deleting downloaded asset: %s", new_fpath)
                 os.remove(new_fpath)
@@ -615,6 +679,7 @@ def main():
             print(value)
             for file in download_dct:
                 for k, v in file.items():
+                    blob = False
                     filename = k
                     orig_fname = v[0]
                     bucket = v[1]
@@ -632,11 +697,25 @@ def main():
                         )
                         update_table(user_id, "Filename not accessible")
                         continue
+                    if "amazon" in bucket:
+                        LOGGER.warning(
+                            "Filename is a Netflix item and will not be downloaded"
+                        )
+                        update_table(user_id, "Filename not accessible")
+                        continue
+                    if "disney" in bucket:
+                        LOGGER.warning(
+                            "Filename is a Netflix item and will not be downloaded"
+                        )
+                        update_table(user_id, "Filename not accessible")
+                        continue
                     LOGGER.info(
                         "Download file request matched to CID file %s media record %s",
                         orig_fname,
                         media_priref,
                     )
+                    if "blobbing" in bucket:
+                        blob = True
 
                     # Check if download already exists
                     new_fpath, skip_download = check_download_exists(
@@ -653,9 +732,16 @@ def main():
                             "Beginning download of file %s to download path", filename
                         )
                         update_table(user_id, f"Downloading {orig_fname}")
-                        download_job_id = bp.download_bp_object(
-                            filename, download_fpath, bucket
-                        )
+                        if blob is False:
+                            download_job_id = bp.download_bp_object(
+                                filename, download_fpath, bucket
+                            )
+                        elif blob is True:
+                            LOGGER.info("File is blobbed. Changing retrieval method")
+                            download_job_id = bp.download_blobbed_object(
+                                filename, download_fpath, bucket
+                            )
+
                         if not download_job_id:
                             LOGGER.warning(
                                 "Download of file %s failed. Attempting to download next item in queue",
@@ -681,23 +767,35 @@ def main():
                             os.rename(umid_fpath, new_fpath)
 
                         # Apply CHMOD to download
-                        os.chmod(new_fpath, 0o777)
-
-                        # MD5 Verification
-                        local_md5, bp_md5 = make_check_md5(new_fpath, filename, bucket)
-                        LOGGER.info(
-                            "MD5 checksum validation check:\n\t%s - Downloaded file MD5\n\t%s - Black Pearl retrieved MD5",
-                            local_md5,
-                            bp_md5,
-                        )
-                        if local_md5 == bp_md5:
-                            LOGGER.info(
-                                "MD5 checksums match. Updating Download status to Download database"
-                            )
+                        if os.path.exists(new_fpath):
+                            os.chmod(new_fpath, 0o777)
                         else:
-                            LOGGER.warning(
-                                "MD5 checksums DO NOT match. Updating Download status to Download database"
+                            LOGGER.warning("No download file found in destination!")
+                            update_table(
+                                user_id, f"Unable to download {filename} in batch"
                             )
+                            download_failures.append(
+                                f"CID media priref: {media_priref} - Filename: {filename}"
+                            )
+                            continue
+                        # MD5 Verification - skip blobbed items
+                        if blob is False:
+                            local_md5, bp_md5 = make_check_md5(
+                                new_fpath, filename, bucket
+                            )
+                            LOGGER.info(
+                                "MD5 checksum validation check:\n\t%s - Downloaded file MD5\n\t%s - Black Pearl retrieved MD5",
+                                local_md5,
+                                bp_md5,
+                            )
+                            if local_md5 == bp_md5:
+                                LOGGER.info(
+                                    "MD5 checksums match. Updating Download status to Download database"
+                                )
+                            else:
+                                LOGGER.warning(
+                                    "MD5 checksums DO NOT match. Updating Download status to Download database"
+                                )
 
                     # Transcode
                     trans, failed_trans = create_transcode(
@@ -707,6 +805,14 @@ def main():
                     # Delete source download from DPI if not failed transcode/already found in path
                     if trans == "no_transcode":
                         LOGGER.info("No transcode requested for this asset.")
+                        LOGGER.info("option 2")
+                        if "/mnt/qnap_11/hold" in dpath:
+                            LOGGER.info(
+                                "checksum filepath: %s  |  dpath: %s", new_fpath, dpath
+                            )
+                            write_checksum_similarity(
+                                local_md5, bp_md5, new_fpath, blob
+                            )
                     elif not skip_download or not failed_trans:
                         LOGGER.info("Deleting downloaded asset: %s", new_fpath)
                         os.remove(new_fpath)
@@ -835,9 +941,6 @@ def send_email_update(
     downloaded, with path, folder and
     filename of downloaded file
     """
-    import smtplib
-    import ssl
-    from email.message import EmailMessage
 
     if tran_status == "prores":
         mssg = "Your transcode to ProRes has completed and replaces your DPI downloaded file above, appended '_prores.mov'."
@@ -881,12 +984,14 @@ This is an automated notification, please do not reply to this email.
 Thank you,
 Digital Preservation team"""
 
-    success, error = utils.send_email(email, subject, body, "")
+    success, error = utils.send_email(
+        email, "digitalpreservationsystems@bfi.org.uk", subject, body, ""
+    )
     if success:
-        LOGGER.info(f"Email notification sent to {email}")
+        LOGGER.info("Email notification sent to %s", email)
     else:
-        LOGGER.warning(f"Email notification failed in sending: {email}")
-        LOGGER.warning(f"Error: {error}")
+        LOGGER.warning("Email notification failed in sending: %s", email)
+        LOGGER.warning("Error: %s", error)
 
 
 def send_email_update_bulk(
@@ -900,9 +1005,6 @@ def send_email_update_bulk(
     downloaded, with path, folder and
     filename of downloaded file
     """
-    import smtplib
-    import ssl
-    from email.message import EmailMessage
 
     file_list = []
     for key, value in files_processed.items():
@@ -969,12 +1071,14 @@ This is an automated notification, please do not reply to this email.
 Thank you,
 Digital Preservation team"""
 
-    success, error = utils.send_email(email, subject, body, "")
+    success, error = utils.send_email(
+        email, "digitalpreservationsystems@bfi.org.uk", subject, body, ""
+    )
     if success:
-        LOGGER.info(f"Email notification sent to {email}")
+        LOGGER.info("Email notification sent to %s", email)
     else:
-        LOGGER.warning(f"Email notification failed in sending: {email}")
-        LOGGER.warning(f"Error: {error}")
+        LOGGER.warning("Email notification failed in sending: %s", email)
+        LOGGER.warning("Error: %s", error)
 
 
 def send_email_failures_bulk(
@@ -985,9 +1089,6 @@ def send_email_failures_bulk(
     to download, with path, folder and
     filenames of failed items
     """
-    import smtplib
-    import ssl
-    from email.message import EmailMessage
 
     name_extracted = email.split(".")[0]
     subject = "FAILED: DPI bulk file download request"
@@ -1009,12 +1110,14 @@ This is an automated notification, please do not reply to this email.
 Thank you,
 Digital Preservation team"""
 
-    success, error = utils.send_email(email, subject, body, "")
+    success, error = utils.send_email(
+        email, "digitalpreservationsystems@bfi.org.uk", subject, body, ""
+    )
     if success:
-        LOGGER.info(f"Email notification sent to {email}")
+        LOGGER.info("Email notification sent to %s", email)
     else:
-        LOGGER.warning(f"Email notification failed in sending: {email}")
-        LOGGER.warning(f"Error: {error}")
+        LOGGER.warning("Email notification failed in sending: %s", email)
+        LOGGER.warning("Error: %s", error)
 
 
 if __name__ == "__main__":

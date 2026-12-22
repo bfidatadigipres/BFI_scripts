@@ -326,7 +326,7 @@ def main():
         )
 
         for fname in files:
-            if not utils.check_control("black_pearl") or not utils.check_control(
+            if not utils.check_control("black_pearl_put") or not utils.check_control(
                 "pause_scripts"
             ):
                 sys.exit(
@@ -882,7 +882,11 @@ Cordially,
 Yourselves, in binary."""
 
     success, error = utils.send_email(
-        EMAIL, "WARNING: Failed blobbed PUT validation", message, ""
+        EMAIL,
+        "digitalpreservationsystems@bfi.org.uk",
+        "WARNING: Failed blobbed PUT validation",
+        message,
+        "",
     )
     if success:
         LOGGER.info("Email notification sent to %s", EMAIL)

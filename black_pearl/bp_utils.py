@@ -7,7 +7,7 @@ to one utility module
 
 import json
 import os
-from typing import Optional, Union, List, Dict, Any
+from typing import Any, Dict, List, Optional, Union
 
 from ds3 import ds3, ds3Helpers
 
@@ -263,21 +263,6 @@ def put_directory(directory_pth: str, bucket: str) -> Optional[list[str]]:
     return job_list
 
 
-def put_notification(job_id: str) -> str:
-    """
-    Ensure job notification is sent to Isilon/ BP NAS
-    """
-    job_completed_registration = (
-        CLIENT.put_job_completed_notification_registration_spectra_s3(
-            ds3.PutJobCompletedNotificationRegistrationSpectraS3Request(
-                notification_end_point=JSON_END, format="JSON", job_id=job_id
-            )
-        )
-    )
-
-    return job_completed_registration.result["NotificationEndPoint"]
-
-
 def download_bp_object(fname: str, outpath: str, bucket: str) -> str:
     """
     Download the BP object from SpectraLogic
@@ -294,7 +279,8 @@ def download_bp_object(fname: str, outpath: str, bucket: str) -> str:
         get_job_id: str = HELPER.get_objects(get_objects, bucket)
         print(f"BP get job ID: {get_job_id}")
     except Exception as err:
-        raise Exception(f"Unable to retrieve file {fname} from Black Pearl: {err}")
+        print(f"Unable to retrieve file {fname} from Black Pearl: {err}")
+        return err
 
     return get_job_id
 
@@ -440,16 +426,18 @@ def set_latest_flag_true(fname: str, bucket: str, version_id: str) -> bool:
     - Type (DATA)
     """
 
-    r = ds3.UndeleteObjectSpectraS3Request(
-        bucket_id=bucket, name=fname, version_id=version_id
-    )
-    result = CLIENT.undelete_object_spectra_s3(r)
-
-    confirmation = result.result
-    if not confirmation:
-        return False
-    if confirmation.get("Latest") == "true":
-        return True
+    try:
+        r = ds3.UndeleteObjectSpectraS3Request(
+            bucket_id=bucket, name=fname, version_id=version_id
+        )
+        result = CLIENT.undelete_object_spectra_s3(r)
+        confirmation = result.result
+        if not confirmation:
+            return False
+        if confirmation.get("Latest") == "true":
+            return True
+    except Exception as err:
+        print(err)
 
     return False
 

@@ -34,6 +34,7 @@ import logging
 import os
 import shutil
 import sys
+from dataclasses import dataclass
 from time import sleep
 
 import tenacity
@@ -58,7 +59,7 @@ LOG_PATH = os.environ["LOG_PATH"]
 CONTROL_JSON = os.path.join(LOG_PATH, "downtime_control.json")
 CSV_FAILURES = os.path.join(LOG_PATH, "failed_mpeg_ts_files.csv")
 MPEG_TS_POLICY = os.path.join(os.environ["MEDIACONCH"], "mpeg_ts_policy.xml")
-SUBS_PTH = os.environ["SUBS_PATH2"]
+SUBS_PTH = os.environ["SUBS_PATH"]
 GENRE_PTH = SUBS_PTH.split("subtitles_not_in_cid/")[0]
 CID_API = utils.get_current_api()
 FAILURE_COUNTER = 0
@@ -78,6 +79,25 @@ YESTERDAY_CLEAN = YESTERDAY.strftime("%Y-%m-%d")
 YEAR_PATH = YESTERDAY_CLEAN[:4]
 # YEAR_PATH = '2025'
 STORAGE_PATH = STORAGE + YEAR_PATH
+# STORAGE_PATH = os.path.join(STORAGE, "2025/11")
+TIME_FORMAT = "%H:%M:%S"
+DATE_FORMAT = "%Y-%m-%d"
+
+
+@dataclass
+class TransmissionInfo:
+    date: str
+    start_time: str
+    end_time: str
+
+
+# CW_TEXT = {
+#    "violent-scenes": "Violent Scenes",
+#    "sexual-nature": "Sexual Nature",
+#    "strong-language": "Strong Language",
+#    "mature-scenes": "Mature Scenes",
+# }
+
 
 NEWS_CHANNELS = ["Al Jazeera", "BBC NEWS HD", "Sky News", "GB News", "QVC"]
 
@@ -166,9 +186,19 @@ def look_up_series_list(alternative_num):
     """
     Check if series requires annual series creation
     """
+    monthly_resets = [
+        "2af14f77-ef15-517c-a463-04dc0a7c81ad",  # BBC News
+        "9ea02f50-c5db-528b-8202-5055d62df112",  # Business Today
+        # "62d9be16-0740-5746-a11d-f5695605668a", # This is BBC Two
+        "02ea631f-023d-5d6a-8ebf-f8b156c84a46",  # BBC News Now
+        "9d4095db-cbda-55c4-ac1e-cc6ad13c0525",  # Verified Live
+        "7d5ccc6d-39f3-575d-b94c-e651234857b9",  # World Today
+        "8435ce3f-38d5-5114-b92b-bc4bc4bb2ba1",  # Entertainment News of 5
+        "04d7e9ca-0ff4-5fba-a6d7-ab683ae929bd",  # BBC News (BBC2)
+    ]
 
-    if alternative_num.strip() == "2af14f77-ef15-517c-a463-04dc0a7c81ad":
-        return "BBC News"
+    if alternative_num.strip() in monthly_resets:
+        return "Large series"
     with open(SERIES_LIST, "r") as file:
         slist = json.load(file)
         if alternative_num in slist:
@@ -193,7 +223,7 @@ def cid_series_query(series_id, sess):
         print(err)
         raise Exception
 
-    print(f"cid_series_query(): {hit_count}\n{series_query_result}")
+    print(f"cid_series_query(): {hit_count}")
     if hit_count is None or hit_count == 0:
         print(
             f"cid_series_query(): Unable to access series data from CID using Series ID: {series_id}"
@@ -224,7 +254,7 @@ def find_repeats(asset_id, sess):
     )
     sleep(0.5)
     hits, result = adlib.retrieve_record(CID_API, "manifestations", search, "1", sess)
-    print(f"*** find_repeats(): {hits}\n{result}")
+    print(f"*** find_repeats(): {hits}")
     if hits is None:
         print(f"CID API could not be reached for Manifestations search: {search}")
         return None
@@ -246,7 +276,6 @@ def find_repeats(asset_id, sess):
     if not full_result:
         return None
     try:
-        print(full_result[0])
         alt_num_type = adlib.retrieve_field_name(
             full_result[0], "alternative_number.type"
         )[0]
@@ -828,7 +857,7 @@ def main():
             continue
         new_work = False
 
-        print(f"\nFullpath for file being handled: {fullpath}")
+        print(f"\n*** Fullpath for file being handled: {fullpath}")
         with open(fullpath, "r", encoding="utf-8") as inf:
             json_data = inf.read()
 
@@ -884,7 +913,7 @@ def main():
         if "asset_id" in epg_dict:
             print(f"Checking if this asset_id already in CID: {epg_dict['asset_id']}")
             work_priref = find_repeats(epg_dict["asset_id"], sess)
-            print(work_priref)
+            print(f"Work Priref: {work_priref}")
         if work_priref is None:
             print(
                 "Cannot retrieve Work parent data. Maybe missing in CID or problems accessing dB via API. Skipping"
@@ -898,35 +927,20 @@ def main():
             new_work = True
         elif len(work_priref) > 4:
             print(
-                f"**** JSON file found to have repeated Asset ID, previous work: {work_priref}"
+                f"* JSON file found to have repeated Asset ID, previous work: {work_priref}"
             )
             if generic is True:
                 print("Generic in title, assuming programme is new content")
                 new_work = True
             else:
                 logger.info(
-                    "** Programme found to be a repeat. Making manifestation/item only and linking to Priref: %s",
+                    "* Programme found to be a repeat. Making manifestation/item only and linking to Priref: %s",
                     work_priref,
                 )
 
         # Check file health with policy verification - skip if broken MPEG file
         acquired_filename = os.path.join(root, "stream.mpeg2.ts")
         print(f"Path for programme stream content: {acquired_filename}")
-        """
-        success, response = utils.get_mediaconch(acquired_filename, MPEG_TS_POLICY)
-        if success is False:
-            # Fix 'BROKEN' to folder name, update failure CSV
-            logger.warning(
-                "File found that has failed MPEG-TS policy:\n%s", acquired_filename
-            )
-            logger.warning("Marking JSON with .PROBLEM")
-            mark_broken_stream(fullpath, acquired_filename)
-            logger.warning("Marking stream.mpeg2.ts.BROKEN and updating CSV")
-            update_broken_ts(acquired_filename, work_priref, response, epg_dict)
-            continue
-        logger.info("MPEG-TS passed MediaConch check: %s", success)
-        print(response)
-        """
 
         # Make news channels new works for all live programming
         if channel in NEWS_CHANNELS:
@@ -944,7 +958,7 @@ def main():
                 # Check if series already in CID and/or series_cache, if not generate series_cache json
                 series_chck = look_up_series_list(epg_dict["series_id"])
                 month = ""
-                if series_chck == "BBC News":
+                if series_chck == "Large series":
                     bbc_split = True
                     month = root.split("/")[-4]
                     series_id = f"{YEAR_PATH}_{month}_{epg_dict['series_id']}"
@@ -1019,6 +1033,13 @@ def main():
         manifestation_values = []
         manifestation_values.extend(rec_def)
         manifestation_values.extend(man_def)
+
+        # content warnings
+        # input_date = rec_def[1]["input.date"]
+        content_def = create_accessibility_resource(epg_dict["epg_attribute"])
+        logger.info("content definitions: %s", content_def)
+        manifestation_values.extend(content_def)
+
         manifestation_priref = create_manifestation(
             fullpath,
             work_priref,
@@ -1077,22 +1098,25 @@ def main():
             )
             if new_work:
                 print(
-                    f"*** Manual clean up needed for Work {work_priref} and Manifestation {manifestation_priref}"
+                    f"* Manual clean up needed for Work {work_priref} and Manifestation {manifestation_priref}"
                 )
                 continue
             else:
                 print(
-                    f"*** Manual clean up needed for Manifestation {manifestation_priref}"
+                    f"* Manual clean up needed for Manifestation {manifestation_priref}"
                 )
                 continue
 
-        """
-        # Build webvtt payload [deprecated]
+        # Build webvtt payload
         if webvtt_payload:
-            success = push_payload(item_data[1], webvtt_payload, sess)
+            transmission_info = create_subtitle_date(manifestation_priref, sess)
+            subtitle_date = adjust_date_for_midnight(transmission_info)
+            success = push_payload(item_data[1], webvtt_payload, sess, subtitle_date)
             if not success:
-                logger.warning("Unable to push webvtt_payload to CID Item %s", item_data[1])
-        """
+                logger.warning(
+                    "Unable to push webvtt_payload to CID Item %s", item_data[1]
+                )
+
         # Rename JSON with .documented
         documented = f"{fullpath}.documented"
         print(f"* Renaming {fullpath} to {documented}")
@@ -1126,7 +1150,7 @@ def main():
                 err,
             )
 
-        # Rename .vtt subtitle file with Item object number and move to Isilon for use later in MTQ workflow
+        # Rename .vtt subtitle file with Item object number / move
         if webvtt_payload is not None:
             new_vtt_name = f"{item_object_number_underscore}_01of01.vtt"
             new_vtt = f"{SUBS_PTH}{new_vtt_name}"
@@ -1143,6 +1167,7 @@ def main():
                     new_vtt,
                     err,
                 )
+
     logger.info(
         "========== STORA documentation script END ===================================================\n"
     )
@@ -1337,7 +1362,16 @@ def create_series(
     sleep(0.5)
     try:
         logger.info("Attempting to create CID series record for %s", series_title_full)
-        work_rec = adlib.post(CID_API, series_values_xml, "works", "insertrecord", sess)
+        work_rec = adlib.post_with_verify(
+            CID_API,
+            series_values_xml,
+            "works",
+            "insertrecord",
+            sess,
+            f"Df=WORK and grouping.lref='398775' and alternative_number='{series_id}'",
+            3,
+            10,
+        )
     except Exception as err:
         print(f"* Unable to create Series Work record for <{series_title_full}> {err}")
         logger.warning(
@@ -1353,8 +1387,15 @@ def create_series(
             logger.info(
                 "Attempting to create CID series record for %s", series_title_full
             )
-            work_rec = adlib.post(
-                CID_API, series_values_xml, "works", "insertrecord", sess
+            work_rec = adlib.post_with_verify(
+                CID_API,
+                series_values_xml,
+                "works",
+                "insertrecord",
+                sess,
+                f"Df=WORK and grouping.lref='398775' and alternative_number='{series_id}'",
+                3,
+                10,
             )
         except Exception as err:
             print(
@@ -1368,7 +1409,6 @@ def create_series(
 
     if work_rec is False:
         raise Exception("Recycle of API exception raised.")
-    print(f"create_series(): {work_rec}")
     try:
         series_work_id = adlib.retrieve_field_name(work_rec, "priref")[0]
         object_number = adlib.retrieve_field_name(work_rec, "object_number")[0]
@@ -1403,7 +1443,17 @@ def create_series(
             series_work_id, "Content_genre", series_content_genres
         )
         print(genre_xml)
-        update_rec = adlib.post(CID_API, genre_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            genre_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{series_work_id}' and content.genre.lref='{series_genre_one}'",
+            3,
+            10,
+        )
+
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Content_genre" in str(update_rec):
@@ -1425,7 +1475,16 @@ def create_series(
             series_work_id, "Content_subject", series_content_subject
         )
         print(subject_xml)
-        update_rec = adlib.post(CID_API, subject_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            subject_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{series_work_id}' and content.subject.lref='{series_subject_one}'",
+            3,
+            10,
+        )
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Content_subject" in str(update_rec):
@@ -1472,7 +1531,16 @@ def create_series(
     if labels is True:
         label_xml = adlib.create_grouped_data(series_work_id, "Label", label_fields)
         print(label_xml)
-        update_rec = adlib.post(CID_API, label_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            label_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{series_work_id}' and label.source='EBS augmented EPG supply'",
+            3,
+            10,
+        )
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Label" in str(update_rec):
@@ -1701,7 +1769,16 @@ def create_work(
     try:
         sleep(0.5)
         logger.info("Attempting to create Work record for item %s", epg_dict["title"])
-        work_rec = adlib.post(CID_API, work_values_xml, "works", "insertrecord", sess)
+        work_rec = adlib.post_with_verify(
+            CID_API,
+            work_values_xml,
+            "works",
+            "insertrecord",
+            sess,
+            f"Df=WORK and grouping.lref='398775' and title={epg_dict["title"]}",
+            3,
+            10,
+        )
         print(f"create_work(): {work_rec}")
     except Exception as err:
         print(f"* Unable to create Work record for <{epg_dict['title']}>\n{err}")
@@ -1720,8 +1797,15 @@ def create_work(
             logger.info(
                 "Attempting to create Work record for item %s", epg_dict["title"]
             )
-            work_rec = adlib.post(
-                CID_API, work_values_xml, "works", "insertrecord", sess
+            work_rec = adlib.post_with_verify(
+                CID_API,
+                work_values_xml,
+                "works",
+                "insertrecord",
+                sess,
+                f"Df=WORK and grouping.lref='398775' and title={epg_dict["title"]}",
+                3,
+                10,
             )
             print(f"create_work(): {work_rec}")
         except Exception as err:
@@ -1763,7 +1847,16 @@ def create_work(
     if genre is True:
         genre_xml = adlib.create_grouped_data(work_id, "Content_genre", content_genres)
         print(genre_xml)
-        update_rec = adlib.post(CID_API, genre_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            genre_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{work_id}' and content.genre.lref='{epg_dict["work_genre_one"]}'",
+            3,
+            10,
+        )
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Content_genre" in str(update_rec):
@@ -1783,7 +1876,16 @@ def create_work(
             work_id, "Content_subject", content_subject
         )
         print(subject_xml)
-        update_rec = adlib.post(CID_API, subject_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            subject_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{work_id}' and content.subject.lref='{epg_dict["work_subject_one"]}'",
+            3,
+            10,
+        )
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Content_subject" in str(update_rec):
@@ -1828,7 +1930,16 @@ def create_work(
     if labels is True:
         label_xml = adlib.create_grouped_data(work_id, "Label", label_fields)
         print(label_xml)
-        update_rec = adlib.post(CID_API, label_xml, "works", "updaterecord", sess)
+        update_rec = adlib.post_with_verify(
+            CID_API,
+            label_xml,
+            "works",
+            "updaterecord",
+            sess,
+            f"Df=WORK and priref='{work_id}' and label.source='EBS augmented EPG supply'",
+            3,
+            10,
+        )
         if update_rec is False:
             raise Exception("Recycle of API exception raised.")
         if "Label" in str(update_rec):
@@ -1902,8 +2013,15 @@ def create_manifestation(
     try:
         sleep(0.5)
         logger.info("Attempting to create Manifestation record for item %s", title)
-        man_rec = adlib.post(
-            CID_API, man_values_xml, "manifestations", "insertrecord", sess
+        man_rec = adlib.post_with_verify(
+            CID_API,
+            man_values_xml,
+            "manifestations",
+            "insertrecord",
+            sess,
+            f"Df=MANIFESTATION and grouping.lref='398775' and part_of_reference.lref='{work_priref}'",
+            3,
+            10,
         )
         print(f"create_manifestation(): {man_rec}")
     except Exception as err:
@@ -1917,8 +2035,15 @@ def create_manifestation(
         try:
             sleep(1)
             logger.info("Attempting to create Manifestation record for item %s", title)
-            man_rec = adlib.post(
-                CID_API, man_values_xml, "manifestations", "insertrecord", sess
+            man_rec = adlib.post_with_verify(
+                CID_API,
+                man_values_xml,
+                "manifestations",
+                "insertrecord",
+                sess,
+                f"Df=MANIFESTATION and grouping.lref='398775' and part_of_reference.lref='{work_priref}'",
+                3,
+                10,
             )
             print(f"create_manifestation(): {man_rec}")
         except Exception as err:
@@ -1977,7 +2102,6 @@ def create_cid_item_record(
         print("Title article is not present")
 
     item_values_xml = adlib.create_record_data(CID_API, "items", sess, "", item_values)
-    print(item_values_xml)
     if item_values_xml is None:
         return None
 
@@ -1986,8 +2110,16 @@ def create_cid_item_record(
         logger.info(
             "Attempting to create CID item record for item %s", epg_dict["title"]
         )
-        item_rec = adlib.post(CID_API, item_values_xml, "items", "insertrecord", sess)
-        print(f"create_cid_item_record(): {item_rec}")
+        item_rec = adlib.post_with_verify(
+            CID_API,
+            item_values_xml,
+            "items",
+            "insertrecord",
+            sess,
+            f"Df=ITEM and grouping.lref='398775' and part_of_reference.lref='{manifestation_id}'",
+            3,
+            10,
+        )
     except Exception as err:
         logger.warning(
             "%s\tPROBLEM: Unable to create Item record for <%s> marking Work and Manifestation records for deletion",
@@ -2003,10 +2135,16 @@ def create_cid_item_record(
             logger.info(
                 "Attempting to create CID item record for item %s", epg_dict["title"]
             )
-            item_rec = adlib.post(
-                CID_API, item_values_xml, "items", "insertrecord", sess
+            item_rec = adlib.post_with_verify(
+                CID_API,
+                item_values_xml,
+                "items",
+                "insertrecord",
+                sess,
+                f"Df=ITEM and grouping.lref='398775' and part_of_reference.lref='{manifestation_id}'",
+                3,
+                10,
             )
-            print(f"create_cid_item_record(): {item_rec}")
         except Exception as err:
             logger.warning(
                 "%s\tPROBLEM: Unable to create Item record for <%s> marking Work and Manifestation records for deletion",
@@ -2057,7 +2195,16 @@ def clean_up_work_man(fullpath, manifestation_id, new_work, work_id, sess):
     payload = payload_start + payload_mid + payload_end
     try:
         sleep(0.5)
-        response = adlib.post(CID_API, payload, "manifestations", "updaterecord", sess)
+        response = adlib.post_with_verify(
+            CID_API,
+            payload,
+            "manifestations",
+            "updaterecord",
+            sess,
+            f"Df=MANIFESTATION and grouping.lref='398775' and priref='{manifestation_id}'",
+            3,
+            10,
+        )
         if response:
             logger.info(
                 "%s\tRenamed Manifestation %s with deletion prompt in title",
@@ -2088,7 +2235,16 @@ def clean_up_work_man(fullpath, manifestation_id, new_work, work_id, sess):
         payload = payload_start + payload_mid + payload_end
         try:
             sleep(0.5)
-            response = adlib.post(CID_API, payload, "works", "updaterecord", sess)
+            response = adlib.post_with_verify(
+                CID_API,
+                payload,
+                "works",
+                "updaterecord",
+                sess,
+                f"Df=WORK and grouping.lref='398775' and priref='{work_id}'",
+                3,
+                10,
+            )
             if "priref" in str(response):
                 logger.info(
                     "%s\tRenamed Work %s with deletion prompt in title, for bulk deletion",
@@ -2195,24 +2351,120 @@ def update_broken_ts(vpath, work_priref, response, epg_dict=None):
         writer.writerow(data)
 
 
-@tenacity.retry(stop=tenacity.stop_after_attempt(1))
-def push_payload(item_id, webvtt_payload, sess):
+def create_subtitle_date(manifestation_priref, session):
+    """Fetch transmission dates from parent manifestation"""
+    fields = [
+        "transmission_date",
+        "transmission_end_time",
+        "transmission_start_time",
+    ]
+    query = f"priref={manifestation_priref}"
+
+    _, records = adlib.retrieve_record(
+        CID_API, "manifestations", query, "1", session, fields=fields
+    )
+    trans_date = adlib.retrieve_field_name(records[0], "transmission_date")[0]
+    end_time = adlib.retrieve_field_name(records[0], "transmission_end_time")[0]
+    start_time = adlib.retrieve_field_name(records[0], "transmission_start_time")[0]
+
+    if not all([trans_date, end_time, start_time]):
+        logger.error(
+            "Incomplete transmission data for priref=%s (date=%s, end=%s, start=%s)",
+            manifestation_priref,
+            trans_date,
+            end_time,
+            start_time,
+        )
+        return None
+
+    return TransmissionInfo(date=trans_date, start_time=start_time, end_time=end_time)
+
+
+def adjust_date_for_midnight(info: TransmissionInfo) -> str:
+    """Check if a show ran past midnight and adjust the date accordingly."""
+    try:
+        end = datetime.datetime.strptime(info.end_time, TIME_FORMAT)
+        start = datetime.datetime.strptime(info.start_time, TIME_FORMAT)
+    except ValueError as exc:
+        raise ValueError(f"Invalid time format in {info}") from exc
+
+    date = datetime.datetime.strptime(info.date, DATE_FORMAT)
+    if end < start:
+        date += datetime.timedelta(days=1)
+        logger.info(
+            "Show ran past midnight - date adjusted to %s",
+            date.strftime(DATE_FORMAT),
+        )
+    return date.strftime(DATE_FORMAT)
+
+
+def create_accessibility_resource(utb_content: str):
+    """Post subtitle data to Manifestation if present"""
+    if utb_content is None:
+        print("No utb_content provided")
+
+    edit_entries = []
+    if utb_content is not None:
+        # if "repeat" in utb_content:
+        #    edit_entries.append({"schedule_context": "REPEAT"})
+        # if "omnibus" in utb_content:
+        #    edit_entries.append({"schedule_context": "OMNIBUS"})
+        # if "premiere" in utb_content:
+        #    edit_entries.append({"schedule_context": "PREMIERE"})
+        # if "returning" in utb_content:
+        #    edit_entries.append({"schedule_context": "RETURNING"})
+        # if "continued" in utb_content:
+        #    edit_entries.append({"schedule_context": "CONTINUED"})
+        # if "follow on" in utb_content:
+        #    edit_entries.append({"schedule_context": "FOLLOW"})
+        # if "new" in utb_content:
+        #    edit_entries.append({"schedule_context": "NEW"})
+        if "subtitles" in utb_content:
+            edit_entries.append({"accessibility_resource": "SUBTITLES"})
+        # if "sign-language" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "SIGN_LANGUAGE"})
+        # if "audio-description" in utb_content:
+        #     edit_entries.append({"accessibility_resource": "AUDIO_DES"})
+
+        # for token, text in CW_TEXT.items():
+        #     if token in utb_content:
+        #         edit_entries.append({"warning.type": "CW"})
+        #         edit_entries.append({"warning.date": f"{input_date}"})
+        #         edit_entries.append({"warning.source": "PA Media automated data"})
+        #         edit_entries.append(
+        #             {
+        #                 "warning.note": "Metadata augmentation of STORA EPG data from PA Media"
+        #             }
+        #         )
+        #         edit_entries.append({"warning.text": text})
+
+    return edit_entries
+
+
+def push_payload(item_id, webvtt_payload, sess, subtitle_date):
     """
-    DEPRECATED
     Push webvtt payload separately to Item record
     creation, to manage escape character injects
     """
-    label_type = "SUBWEBVTT"
-    label_source = "Extracted from MPEG-TS created by STORA recording"
-    # Make payload
+    SUBTITLE_TYPE = "WEBVTT_C"
+    EDITOR_NOTES = "Extracted from MPEG-TS created by STORA recording"
     pay_head = f'<adlibXML><recordList><record priref="{item_id}">'
-    label_type_addition = f"<label.type>{label_type}</label.type>"
-    label_addition = f"<label.source>{label_source}</label.source><label.text><![CDATA[{webvtt_payload}]]></label.text>"
+    subtitle_type_addition = f"<subtitle.type>{SUBTITLE_TYPE}</subtitle.type>"
+    subtitle_source_addition = f"<subtitle.source>{EDITOR_NOTES}</subtitle.source><subtitle.text><![CDATA[{webvtt_payload}]]></subtitle.text><subtitle.date>{subtitle_date}</subtitle.date>"
     pay_end = "</record></recordList></adlibXML>"
-    payload = pay_head + label_type_addition + label_addition + pay_end
+    payload = pay_head + subtitle_type_addition + subtitle_source_addition + pay_end
 
     try:
-        post_resp = adlib.post(CID_API, payload, "items", "updaterecord", sess)
+        post_resp = adlib.post_with_verify(
+            CID_API,
+            payload,
+            "items",
+            "updaterecord",
+            sess,
+            f"Df=ITEM and priref='{item_id}' and subtitle.type='WEBVTT_C'",
+            3,
+            10,
+        )
     except Exception as err:
         logger.warning(
             "push_payload()): Unable to write Webvtt to record %s \n%s", item_id, err

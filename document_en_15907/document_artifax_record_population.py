@@ -122,7 +122,7 @@ def get_country(code: str) -> Optional[str]:
     """
     code = code.lower()
     with open(LANGUAGE_MAP, "r") as files:
-        data = yaml.load(files, Loader=yaml.FullLoader)
+        data = yaml.safe_load(files, Loader=yaml.FullLoader)
         dct = data["languages"]
         for key, val in dct.items():
             if code == key:

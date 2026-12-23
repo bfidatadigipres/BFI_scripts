@@ -160,7 +160,9 @@ class Carrier:
                     ) from exc
 
                 for c in carriers:
-                    p = c["parts_reference"][0]["current_location.name"][0]["name"]["spans"][0]["text"]
+                    p = c["parts_reference"][0]["current_location.name"][0]["name"][
+                        "spans"
+                    ][0]["text"]
                     packages.add(str(p))
 
             if len(packages) == 1:

@@ -323,7 +323,7 @@ def main():
                     logger.info(
                         "%s\tPart 01of* in group found %s. Checking if part also ingested...",
                         filepath,
-                        firstpart_check
+                        firstpart_check,
                     )
 
                 check_result = check_media_record(check_filename)

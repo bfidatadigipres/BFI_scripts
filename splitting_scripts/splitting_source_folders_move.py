@@ -13,10 +13,10 @@ Iterates through each of list paths:
 2020
 """
 
+import glob
 import os
 import shutil
 import sys
-import glob
 from typing import Final
 
 # Private imports
@@ -27,7 +27,7 @@ import utils
 PATHS: Final = [
     os.path.join(os.environ["QNAP_08"], "processing/source/"),
     os.path.join(os.environ["QNAP_08"], "memnon_processing/source/"),
-    #os.path.join(os.environ["QNAP_10"], "processing/source/"),
+    # os.path.join(os.environ["QNAP_10"], "processing/source/"),
     os.path.join(os.environ["QNAP_VID"], "processing/source/"),
 ]
 
@@ -43,12 +43,16 @@ def check_for_dupes(fname, fpath):
     if len(found) > 1:
         os.path.makedir(os.path.join(fpath, "duplicates/"), exist_ok=True)
         try:
-            shutil.move(os.path.join(fpath, fname), os.path.join(fpath, "duplicates/", fname))
+            shutil.move(
+                os.path.join(fpath, fname), os.path.join(fpath, "duplicates/", fname)
+            )
         except shutil.Error as err:
             print(f"Shutil move error: {err}")
-            print(f"File {fname} is a duplicate - with version already in 'duplicates/' path")
-        return 'Duplicate'
-    return 'Unique'
+            print(
+                f"File {fname} is a duplicate - with version already in 'duplicates/' path"
+            )
+        return "Duplicate"
+    return "Unique"
 
 
 def look_for_matches(fname, pth):
@@ -107,9 +111,7 @@ def main():
     for pth in PATHS:
         print("PATH BEING USED: {}".format(pth))
         if not utils.check_storage(pth):
-            print(
-                "Skipping path %s - prevented by Storage Control document.", pth
-            )
+            print("Skipping path %s - prevented by Storage Control document.", pth)
             continue
         files_to_move = []
         for file in os.listdir(pth):

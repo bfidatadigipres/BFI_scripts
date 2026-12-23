@@ -718,6 +718,8 @@ def send_email(
         msg["Subject"] = subject
 
         if files != "" and files is not None:
+            if ".." in files:
+                raise Exception("Invalid file path")
             if os.path.getsize(files) <= 274878100:
                 with open(files, "rb") as file:
                     attachment_package = MIMEBase("application", "octet-stream")

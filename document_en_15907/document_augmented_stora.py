@@ -374,7 +374,7 @@ def genre_retrieval(category_code, description, title):
     Retrieve genre data, return as list
     """
     with open(GENRE_MAP, "r", encoding="utf8") as files:
-        data = yaml.load(files, Loader=yaml.FullLoader)
+        data = yaml.safe_load(files, Loader=yaml.FullLoader)
         print(
             f"genre_retrieval(): The genre data is being retrieved for: {category_code}"
         )
